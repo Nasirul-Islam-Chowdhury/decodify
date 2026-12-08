@@ -20,6 +20,7 @@
     "types": ["vite/client", "node"]
   },
   "include": [
+    "api",
     "src",
     "tests",
     "scripts",

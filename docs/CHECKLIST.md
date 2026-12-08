@@ -13,14 +13,14 @@ One list for every requested feature, with its real status and where it lives.
 
 **How things were tested**
 
-- `unit`: `tests/unit/*.test.ts` (245 tests, `npm test`)
+- `unit`: `tests/unit/*.test.ts` (262 tests, `npm test`)
 - `e2e`: `tests/e2e/*.spec.ts` (9 tests, `npm run test:e2e`)
 - `play`: scripted headless play-through of the real build, checking game state and screenshots
 - `bot`: the hero driven through the level by real keyboard events (no teleporting), to prove a challenge can be beaten with the actual controls
 - `stand-in`: the AI request path run against a local server that speaks the OpenAI wire format but returns canned text. It is **not** a language model
 - Sound cannot be judged by a headless browser. Every sound item below is marked **Completed (not heard)**: the calls run without errors, but a human still has to listen once.
 
-Last full gate: `npm run check` passes (identity, secret scan, validate, typecheck, 245 unit tests, build).
+Last full gate: `npm run check` passes (identity, secret scan, validate, typecheck, 262 unit tests, build).
 
 ---
 
@@ -184,6 +184,7 @@ The maps, coins, hazards, STATIC lines and medal times of both levels are unchan
 | No personal data in requests                                                                    | Tested (unit asserts the payload; payload inspected)                                                                                                                                  | `storyMemory.ts`                                |
 | Honest status in the pause menu (off / waiting / live / no answer)                              | Tested (play screenshots)                                                                                                                                                             | `PauseScene.ts`                                 |
 | A real language model writing the lines                                                         | Tested once with Gemini `gemini-3.5-flash-lite` (settings in `.env.example`). One slow reply and one HTTP 503 from the provider fell back to scripted lines. No other model was tried | `.env.example`                                  |
+| Vercel deployment with the AI on: serverless proxy that adds the key server-side                | Completed, unit tested (17 tests). **Not deployed or tried on Vercel**                                                                                                                | `api/llm.ts`, `vercel.json`                     |
 
 ## 2.5D depth pass (all new levels)
 

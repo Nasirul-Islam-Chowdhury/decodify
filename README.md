@@ -150,8 +150,26 @@ Story-critical lines (the clues, the reveal, the ending) are always scripted, so
 - **Key handling checked:** the proxy added the key; the browser never sent it; the key is not in `dist/` or anywhere in the repository.
 - Only one model was tried, for a handful of scenes. Other models may be slower or write differently; the validation above is what stands between any model and the screen.
 - With the companion on and the model unreachable or overloaded, the browser itself logs "Failed to load resource" for each failed request. The game is unaffected.
-- The AI needs the Vite proxy (`npm run dev` or `npm run preview`). A static copy of `dist/` has no proxy, so there everything is scripted.
+- The AI needs something on the server side to add the key: the Vite proxy (`npm run dev` or `npm run preview`) or, on Vercel, the function described below. A plain static copy of `dist/` has neither, so there everything is scripted.
 - "AI rivals" in the race are small local rule-based racers (`src/entities/world/Race.ts`), not a language model and not online multiplayer.
+
+### Deploying to Vercel with the AI on
+
+`api/llm.ts` is a small serverless function that does the Vite proxy's job on Vercel, and `vercel.json` routes `/llm/*` to it. In the Vercel project add these environment variables, then redeploy:
+
+| Variable           | Value                               | Why                                           |
+| :----------------- | :---------------------------------- | :-------------------------------------------- |
+| `AI_API_KEY`       | your key                            | Used only by the function, never by the build |
+| `VITE_AI_BASE_URL` | `/llm/v1beta/openai`                | Switches the companion on in the built game   |
+| `VITE_AI_MODEL`    | `gemini-3.5-flash-lite`             | Shown to the client; the function decides     |
+| `AI_MODEL`         | optional, same model id             | The model the function actually asks for      |
+| `AI_UPSTREAM_URL`  | optional, full chat-completions URL | Defaults to Gemini's OpenAI-compatible URL    |
+
+Do **not** add `VITE_AI_API_KEY`: anything prefixed `VITE_` ends up in the public JavaScript.
+
+The function only accepts small chat requests, POSTed from the game's own site, for the one server-side model, with a best-effort rate limit. That limits abuse of a public endpoint; it is not authentication, so keep a quota on the key. Without `AI_API_KEY` it answers 503 and the game uses its scripted lines.
+
+Status: the function is unit tested (17 tests) but **has not been deployed or tried on Vercel**.
 
 ## Asset credits
 
@@ -207,7 +225,7 @@ Solo entry.
 | :---------------------------- | :--------------------------------------------------------------------------------- |
 | `npm run dev`                 | Start the Vite dev server                                                          |
 | `npm run check`               | Submission gate: name check, secret scan, `validate`, `typecheck`, `test`, `build` |
-| `npm test`                    | Vitest unit tests (245)                                                            |
+| `npm test`                    | Vitest unit tests (262)                                                            |
 | `npm run test:e2e`            | Playwright end-to-end tests (9). Run `npx playwright install chromium` once first. |
 | `npm run validate`            | Validate every level JSON                                                          |
 | `npm run build`               | Type-check and build into `dist/`                                                  |
