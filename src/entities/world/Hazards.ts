@@ -3,6 +3,7 @@ import { DEPTH } from '@/config/game';
 import { ART } from '@/core/gameArt';
 import { audio } from '@/systems/Audio';
 import { ensureAnim, tileFloor } from '@/entities/world/util';
+import type { Light } from '@/systems/DepthFx';
 import type { GameScene } from '@/scenes/GameScene';
 
 /**
@@ -44,6 +45,15 @@ export class Fire extends Phaser.Physics.Arcade.Sprite implements Danger {
     });
     this.once('destroy', () => glow.destroy());
     scene.fireSpots.push(x);
+    scene.dfx.addLight({
+      x,
+      y: y - 4,
+      radius: 190,
+      color: 0xff9a3c,
+      power: 0.95,
+      flicker: 0.22,
+      owner: this,
+    });
   }
 
   harmful(): boolean {
@@ -199,6 +209,7 @@ export class FireJet extends Phaser.Physics.Arcade.Sprite implements Danger {
   private gs: GameScene;
   private vent: Phaser.GameObjects.Image;
   private glow: Phaser.GameObjects.Ellipse;
+  private light: Light;
   private phaseMs: number;
   private stage: 'rest' | 'warn' | 'burst' = 'rest';
 
@@ -226,6 +237,15 @@ export class FireJet extends Phaser.Physics.Arcade.Sprite implements Danger {
       this.glow.destroy();
     });
     scene.fireSpots.push(x);
+    this.light = scene.dfx.addLight({
+      x,
+      y: floor - 30,
+      radius: 170,
+      color: 0xff7a2c,
+      power: 0,
+      flicker: 0.15,
+      owner: this,
+    });
   }
 
   harmful(): boolean {
@@ -243,6 +263,7 @@ export class FireJet extends Phaser.Physics.Arcade.Sprite implements Danger {
       // The glow ramps up and pulses faster as the burst gets closer.
       const p = (t - FireJet.REST) / FireJet.WARN;
       this.glow.setAlpha(0.25 + 0.6 * p * (0.6 + 0.4 * Math.sin(time / 40)));
+      this.light.power = 0.15 + 0.4 * p;
       this.vent.setTint(Phaser.Display.Color.GetColor(255, 255 - 110 * p, 255 - 190 * p));
     }
 
@@ -254,6 +275,7 @@ export class FireJet extends Phaser.Physics.Arcade.Sprite implements Danger {
       this.setVisible(false);
       this.body.enable = false;
       this.glow.setAlpha(0);
+      this.light.power = 0;
       this.vent.clearTint();
     } else if (next === 'warn') {
       if (near) audio.sfx('warn', { volume: 0.5 });
@@ -262,6 +284,7 @@ export class FireJet extends Phaser.Physics.Arcade.Sprite implements Danger {
       this.play('jet-flame', true);
       this.body.enable = true;
       this.glow.setAlpha(0.8);
+      this.light.power = 1;
       if (near) audio.sfx('fireBurst', { volume: 0.7 });
     }
   }

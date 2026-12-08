@@ -3,6 +3,7 @@ import { DEPTH } from '@/config/game';
 import { ART } from '@/core/gameArt';
 import { audio } from '@/systems/Audio';
 import { ensureAnim, tileFloor } from '@/entities/world/util';
+import type { Light } from '@/systems/DepthFx';
 import type { GameScene } from '@/scenes/GameScene';
 
 const DECOR_DEPTH = DEPTH.tiles - 2;
@@ -22,6 +23,7 @@ export class Bunny extends Phaser.GameObjects.Sprite {
     this.gs = scene;
     this.baseY = this.y;
     scene.add.existing(this);
+    scene.dfx.addCaster(this);
     this.setDepth(DEPTH.enemies - 1);
     ensureAnim(scene, 'bunny-hop', ART.bunny, [0, 1], 10);
   }
@@ -71,6 +73,7 @@ export class Bird extends Phaser.GameObjects.Sprite {
     super(scene, x, tileFloor(y) - 8, ART.bird, 0);
     this.gs = scene;
     scene.add.existing(this);
+    scene.dfx.addCaster(this);
     this.setDepth(DEPTH.enemies - 1);
     this.setFlipX(Math.random() < 0.5);
     ensureAnim(scene, 'bird-flap', ART.bird, [0, 1], 14);
@@ -275,6 +278,7 @@ export class Tree extends Phaser.GameObjects.Image {
 export class Lamp extends Phaser.GameObjects.Image {
   private gs: GameScene;
   private glow: Phaser.GameObjects.Arc;
+  private light: Light;
   private nextAt = 0;
 
   constructor(scene: GameScene, x: number, y: number) {
@@ -284,6 +288,14 @@ export class Lamp extends Phaser.GameObjects.Image {
     this.setOrigin(0.5, 1).setDepth(DECOR_DEPTH + 1);
     this.glow = scene.add.circle(x, this.y - 40, 54, 0xffe2a0, 0.2).setDepth(DECOR_DEPTH);
     this.once('destroy', () => this.glow.destroy());
+    this.light = scene.dfx.addLight({
+      x,
+      y: this.y - 40,
+      radius: 175,
+      color: 0xffe2a0,
+      power: 0.9,
+      owner: this,
+    });
     scene.tickers.push((time) => this.tick(time));
   }
 
@@ -293,6 +305,7 @@ export class Lamp extends Phaser.GameObjects.Image {
     const off = Math.random() < 0.25 + unease * 0.45;
     this.glow.setAlpha(off ? 0.03 : 0.16 + Math.random() * 0.1);
     this.setAlpha(off ? 0.6 : 1);
+    this.light.power = off ? 0.12 : 0.75 + Math.random() * 0.2;
     this.nextAt =
       time + (off ? 40 + Math.random() * 110 : 250 + Math.random() * (2200 - unease * 1700));
   }

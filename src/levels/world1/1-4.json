@@ -15,6 +15,7 @@
   },
   "hint": "Shield: hold K (or X / Shift) to BLOCK.  Tap it just before a shot lands to PARRY it back.",
   "snow": 0.18,
+  "depth": true,
   "echoes": true,
   "medal": {
     "goldMs": 150000,

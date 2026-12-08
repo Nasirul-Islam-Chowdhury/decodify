@@ -83,6 +83,19 @@ export class LevelManager {
     return row * this.tileSize;
   }
 
+  /**
+   * Y (pixels) of the first solid surface at or below `py` under `px`, or
+   * null when there is nothing but a drop. Unlike `surfaceY` this finds
+   * ledges too: it is what a shadow falls on.
+   */
+  groundBelow(px: number, py: number): number | null {
+    const col = Math.floor(px / this.tileSize);
+    for (let row = Math.max(0, Math.floor(py / this.tileSize)); row < this.heightTiles; row++) {
+      if (this.solidGrid.has(`${col},${row}`)) return row * this.tileSize;
+    }
+    return null;
+  }
+
   /** Top / fill tile textures for the level's theme. */
   private tileTextures(): { top: string; fill: string } {
     if (this.def.theme === 'pines') return { top: ART.tileSnowTop, fill: ART.tileSnowDirt };

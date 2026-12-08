@@ -213,6 +213,7 @@ function buildPines() {
     legend: LEGEND,
     hint: 'New moves: jump again in mid-air to FLIP  ·  hold DOWN to SLIDE  ·  bump the mystery boxes!',
     snow: 0.8,
+    depth: true,
     medal: { goldMs: 120000, silverMs: 180000 },
     mood: [
       {
@@ -370,6 +371,7 @@ function buildCanyon() {
     legend: LEGEND,
     hint: 'Shield: hold K (or X / Shift) to BLOCK.  Tap it just before a shot lands to PARRY it back.',
     snow: 0.18,
+    depth: true,
     echoes: true,
     medal: { goldMs: 150000, silverMs: 220000 },
     mood: [

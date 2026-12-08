@@ -59,6 +59,7 @@ export class ScreenFx {
       scale: { start: 1.5, end: 0.3 },
       alpha: { start: 1, end: 0 },
       tint: [0xffb347, 0xff7b3c, 0xffe08a],
+      blendMode: 'ADD',
       frequency: 60,
       emitting: false,
     });

@@ -56,6 +56,8 @@ export interface LevelDef {
    * marks the ending as seen when completed.
    */
   echoes?: boolean;
+  /** Turn on the 2.5D pass: shadows, lighting, depth layers (see DepthFx). */
+  depth?: boolean;
   /** Base snowfall on screen, 0..1. */
   snow?: number;
 }

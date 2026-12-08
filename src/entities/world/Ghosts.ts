@@ -58,6 +58,16 @@ export class GhostActor {
       .setTint(options.tint ?? 0xb9a6ff)
       .setAlpha(0);
     this.sprite.play('player-run');
+    // A ghost glows faintly, and casts no shadow.
+    scene.dfx.addLight({
+      x: 0,
+      y: -4,
+      radius: 90,
+      color: 0xb9a6ff,
+      power: 0.5,
+      owner: this.sprite,
+      follow: true,
+    });
     this.update(0);
   }
 

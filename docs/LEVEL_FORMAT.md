@@ -273,6 +273,7 @@ rather than editing the JSON by hand.
 | `medal`  | `{ goldMs, silverMs }`     | Turns on the timer, medals and the detailed result screen.            |
 | `snow`   | number 0..1                | Snowfall strength.                                                    |
 | `echoes` | boolean                    | Record and replay the player's own runs (ending level).               |
+| `depth`  | boolean                    | Turn on the 2.5D pass: shadows, lighting, depth layers.               |
 
 ### Extra object types
 

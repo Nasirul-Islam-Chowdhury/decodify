@@ -168,3 +168,38 @@ test('1-3 -> results with a medal -> 1-4 -> ending -> title -> menu', async ({ p
 
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('the 2.5D pass runs on the new levels and stays off on starter levels', async ({ page }) => {
+  const errors = collectErrors(page);
+  const depth = () =>
+    page.evaluate(() => {
+      const scene = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game');
+      return { enabled: scene.dfx.enabled as boolean, ...scene.dfx.stats };
+    });
+
+  // 1-3: bright, so no darkness yet, but shadows, lights and coin glows exist.
+  await startLevel(page, 3);
+  await page.waitForTimeout(400);
+  const pines = await depth();
+  expect(pines.enabled).toBe(true);
+  expect(pines.shadows).toBeGreaterThan(0);
+  expect(pines.lights).toBeGreaterThan(5);
+  expect(pines.coinGlows).toBeGreaterThan(0);
+  expect(pines.dark).toBe(false);
+
+  // 1-4: the darkness layer is on and light sources cut into it.
+  await startLevel(page, 4);
+  await page.waitForTimeout(400);
+  const canyon = await depth();
+  expect(canyon.enabled).toBe(true);
+  expect(canyon.dark).toBe(true);
+  expect(canyon.lights).toBeGreaterThan(5);
+
+  // 1-1: untouched starter level.
+  await startLevel(page, 1);
+  const starter = await depth();
+  expect(starter.enabled).toBe(false);
+  expect(starter).toMatchObject({ lights: 0, shadows: 0, coinGlows: 0, dark: false });
+
+  expect(errors, errors.join('\n')).toEqual([]);
+});

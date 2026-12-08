@@ -32,6 +32,7 @@ import { progress } from '@/systems/Progress';
 import { CoinStreak, FlipCombo, calcMedal, resolveBlock, type Medal } from '@/systems/rules';
 import { runStats } from '@/systems/RunStats';
 import { save } from '@/systems/SaveManager';
+import { DepthFx } from '@/systems/DepthFx';
 import { TuningPanel } from '@/ui/TuningPanel';
 import type { LevelDef, RunResult } from '@/types';
 
@@ -82,6 +83,8 @@ export class GameScene extends Phaser.Scene {
   levelDef!: LevelDef;
 
   fx!: Fx;
+  /** Shadows, lighting and depth layers. A no-op unless the level asks for it. */
+  dfx!: DepthFx;
   power = new PowerUpState();
   combo = new FlipCombo();
   /** X positions of fires, so snow can turn to embers near them. */
@@ -194,6 +197,7 @@ export class GameScene extends Phaser.Scene {
       rivals: this.physics.add.group(),
     };
 
+    this.dfx = new DepthFx(this, def);
     this.level = new LevelManager(this, def);
     this.level.build();
     runStats.totalCoins = this.coinTotal;
@@ -216,6 +220,7 @@ export class GameScene extends Phaser.Scene {
     ghosts.start(def.id);
     if (def.echoes) this.spawnEchoes(spawn.x);
 
+    this.dfx.build();
     this.setupCamera();
     this.setupCollisions();
     this.setupColourDrain();
@@ -260,6 +265,7 @@ export class GameScene extends Phaser.Scene {
 
   override update(time: number, delta: number): void {
     if (!this.level || !this.player) return;
+    this.dfx.update(time);
 
     // Live-tunable gravity.
     this.physics.world.gravity.y = TUNING.gravity;

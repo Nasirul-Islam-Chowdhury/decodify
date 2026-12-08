@@ -49,21 +49,22 @@ Open the printed URL, press Enter, pick a level. On Windows PowerShell use `npm.
 
 ## Custom mechanics
 
-| Mechanic                    | How it works                                                                                                                                                                                                                                                          |
-| :-------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Flip + combo**            | Jump again in the air to flip (it also makes you untouchable for a moment). Two flips in a chain give a speed boost.                                                                                                                                                  |
-| **Slide**                   | Hold Down while running to slide under branches and lunges.                                                                                                                                                                                                           |
-| **Mystery boxes**           | Slot-machine spin, then one of: Bicycle, Skateboard, Lifebuoy, Shield, Aeroplane. A timer bar shows what is left.                                                                                                                                                     |
-| **Lifebuoy**                | Stored until you fall in a pit, then pulls you out: "SAVED!", no life lost.                                                                                                                                                                                           |
-| **Bicycle / Skateboard**    | Timed speed rides. The bicycle smashes logs.                                                                                                                                                                                                                          |
-| **Shield, block and parry** | Hold the shield to block (3 hits, it cracks). Tap it just before impact to **parry**: the shot flies back and takes out whoever fired it.                                                                                                                             |
-| **Aeroplane**               | Steer up and down, Space loops the loop, lands you safely on the far side.                                                                                                                                                                                            |
-| **Rear chase**              | Wolves (1-3) and the Shadow (1-4) stay behind you. They close in when you slow down and warn with "!!" before a lunge. Flip over it, slide under it, outrun it, or turn and block or parry. A miss is a "CLOSE CALL!". After a bite they back off so you can recover. |
-| **Race vs AI rivals**       | Three computer-controlled racers with live positions, progress dots, a finish line and a winner banner. This is **not** online multiplayer: the rivals run locally and are labelled "AI".                                                                             |
-| **Checkpoints**             | Flags that save your place, give back one life, and keep the coins you already banked.                                                                                                                                                                                |
-| **Medals**                  | Gold / silver / bronze from time, lives lost and coins. Best medal and time show on Level Select.                                                                                                                                                                     |
-| **Ghost replays**           | The game records your position during every attempt at 1-4. The ending replays those real recordings. If there are none yet, it says so and shows only your current run. Nothing is faked.                                                                            |
-| **Living world**            | Sky, tint, music and weather blend across each level. After the ending the title screen stays corrupted (press `R` twice there to reset everything).                                                                                                                  |
+| Mechanic                    | How it works                                                                                                                                                                                                                                                                                                            |
+| :-------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Flip + combo**            | Jump again in the air to flip (it also makes you untouchable for a moment). Two flips in a chain give a speed boost.                                                                                                                                                                                                    |
+| **Slide**                   | Hold Down while running to slide under branches and lunges.                                                                                                                                                                                                                                                             |
+| **Mystery boxes**           | Slot-machine spin, then one of: Bicycle, Skateboard, Lifebuoy, Shield, Aeroplane. A timer bar shows what is left.                                                                                                                                                                                                       |
+| **Lifebuoy**                | Stored until you fall in a pit, then pulls you out: "SAVED!", no life lost.                                                                                                                                                                                                                                             |
+| **Bicycle / Skateboard**    | Timed speed rides. The bicycle smashes logs.                                                                                                                                                                                                                                                                            |
+| **Shield, block and parry** | Hold the shield to block (3 hits, it cracks). Tap it just before impact to **parry**: the shot flies back and takes out whoever fired it.                                                                                                                                                                               |
+| **Aeroplane**               | Steer up and down, Space loops the loop, lands you safely on the far side.                                                                                                                                                                                                                                              |
+| **Rear chase**              | Wolves (1-3) and the Shadow (1-4) stay behind you. They close in when you slow down and warn with "!!" before a lunge. Flip over it, slide under it, outrun it, or turn and block or parry. A miss is a "CLOSE CALL!". After a bite they back off so you can recover.                                                   |
+| **Race vs AI rivals**       | Three computer-controlled racers with live positions, progress dots, a finish line and a winner banner. This is **not** online multiplayer: the rivals run locally and are labelled "AI".                                                                                                                               |
+| **Checkpoints**             | Flags that save your place, give back one life, and keep the coins you already banked.                                                                                                                                                                                                                                  |
+| **Medals**                  | Gold / silver / bronze from time, lives lost and coins. Best medal and time show on Level Select.                                                                                                                                                                                                                       |
+| **Ghost replays**           | The game records your position during every attempt at 1-4. The ending replays those real recordings. If there are none yet, it says so and shows only your current run. Nothing is faked.                                                                                                                              |
+| **Living world**            | Sky, tint, music and weather blend across each level. After the ending the title screen stays corrupted (press `R` twice there to reset everything).                                                                                                                                                                    |
+| **2.5D depth pass**         | The new levels are still 2D to play, but they are drawn with depth: the ground has a visible top face, everything casts a soft shadow, fires and lamps cut real pools of light into the dark, far tree lines and a foreground layer are out of focus, and clouds rush past the aeroplane. It never changes a collision. |
 
 ## Controls
 
@@ -108,6 +109,7 @@ Touch devices still get the starter's on-screen move and jump buttons. The new m
 - About 25 new entity types registered through the starter's entity registry (`src/content/index.ts`): foes, hazards, critters, boxes, checkpoints, triggers.
 - Pure game rules in `src/systems/rules.ts`, `PowerUps.ts`, `mood.ts`, `GhostRecorder.ts`, `Progress.ts`, all unit tested.
 - Screen effects in the HUD scene (`src/ui/ScreenFx.ts`), synthesized audio, richer result, pause, title and level-select screens.
+- A 2.5D rendering pass (`src/systems/DepthFx.ts`), switched on per level with `"depth": true` and off for the starter levels.
 - Small behaviour change for every level: coins you banked before dying stay banked.
 - New level fields are documented in [docs/LEVEL_FORMAT.md](docs/LEVEL_FORMAT.md#frozen-signal-additions).
 
@@ -143,7 +145,7 @@ Solo entry.
 | `npm run dev`                 | Start the Vite dev server                                                          |
 | `npm run check`               | Submission gate: name check, secret scan, `validate`, `typecheck`, `test`, `build` |
 | `npm test`                    | Vitest unit tests (88)                                                             |
-| `npm run test:e2e`            | Playwright end-to-end tests (6). Run `npx playwright install chromium` once first. |
+| `npm run test:e2e`            | Playwright end-to-end tests (7). Run `npx playwright install chromium` once first. |
 | `npm run validate`            | Validate every level JSON                                                          |
 | `npm run build`               | Type-check and build into `dist/`                                                  |
 | `npm run preview`             | Serve the production build                                                         |
@@ -164,7 +166,7 @@ src/
   levels/                 worlds.ts + world1/1-1 ... 1-4.json
   scenes/                 Boot/Title, LevelSelect, Game, HUD, Pause, Result
   systems/                input, save, run state, level builder,
-                          new: rules, PowerUps, RunStats, GhostRecorder, Progress, mood, Fx, Audio
+                          new: rules, PowerUps, RunStats, GhostRecorder, Progress, mood, Fx, Audio, DepthFx
   ui/                     Button, TuningPanel, TouchControls, ScreenFx (new)
 scripts/                  validate-levels.ts, verify-submission.ts, gen-levels.mjs (new)
 tests/                    unit/ (Vitest) and e2e/ (Playwright)

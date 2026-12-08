@@ -14,7 +14,7 @@ One list for every requested feature, with its real status and where it lives.
 **How things were tested**
 
 - `unit`: `tests/unit/*.test.ts` (88 tests, `npm test`)
-- `e2e`: `tests/e2e/*.spec.ts` (6 tests, `npm run test:e2e`)
+- `e2e`: `tests/e2e/*.spec.ts` (7 tests, `npm run test:e2e`)
 - `play`: scripted headless play-through of the real build, checking game state and screenshots
 - Sound cannot be judged by a headless browser. Every sound item below is marked **Completed (not heard)**: the calls run without errors, but a human still has to listen once.
 
@@ -110,9 +110,27 @@ Last full gate: `npm run check` passes (identity, secret scan, validate, typeche
 | Title screen is corrupted after the ending; the menu still works                                                                                                      | Tested (e2e + play)                                         | `BootScene.ts` (`TitleScene`)                                                            |
 | Result: Time, Successful Parries, Total Coins, Total Deaths, Medal, dark style                                                                                        | Tested (play screenshot)                                    | `ResultScene.ts`                                                                         |
 
+## 2.5D depth pass (both new levels)
+
+The game is still 2D to play. This pass only changes how it is drawn; no collision changed. It is on for 1-3 and 1-4 (`"depth": true`) and off for the starter levels.
+
+| Feature                                                                                                                          | Status                                                                                            | Where                                                          |
+| :------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------- |
+| Ground has a visible top face (a slab, not a line); decor stands behind it, actors in front                                      | Tested (play screenshot)                                                                          | `src/systems/DepthFx.ts` (`buildTopFaces`)                     |
+| Soft shadows under the hero, enemies, rivals, chasers, critters and floating boxes; they shrink with height and vanish over pits | Tested (e2e + play screenshot)                                                                    | `DepthFx.updateShadows`, `LevelManager.groundBelow`            |
+| Dynamic lighting: a darkness layer that fires, lamps, fire jets, boxes, checkpoints, shots, the goal and the hero cut light into | Tested (e2e + play screenshot)                                                                    | `DepthFx.updateLights`, lights added in `src/entities/world/*` |
+| Lamps flicker their light; fire jets light up as they warn and burst; the shadow's eyes and ghosts glow                          | Tested for lamps, fires and ghosts (play screenshot); jets, shots and the shadow's eyes Completed | `Critters.ts`, `Hazards.ts`, `Chaser.ts`, `Ghosts.ts`          |
+| Coins and embers glow                                                                                                            | Tested (e2e + play screenshot)                                                                    | `DepthFx.updateCoinGlows`, `src/ui/ScreenFx.ts`                |
+| Out-of-focus far tree lines / rock spires that take on the sky colour, plus a mist band                                          | Tested (play screenshot)                                                                          | `DepthFx.buildLayers`                                          |
+| Out-of-focus foreground layer that passes in front of the camera, pinned during camera zoom                                      | Tested (play screenshot)                                                                          | `DepthFx.updateLayers`                                         |
+| Aeroplane: clouds and speed lines rush out of the distance past the plane                                                        | Tested (play screenshot)                                                                          | `DepthFx.spawnRush`                                            |
+| Starter levels 1-1 and 1-2 are not affected                                                                                      | Tested (e2e)                                                                                      | `tests/e2e/frozen.spec.ts`                                     |
+| Frame rate                                                                                                                       | Tested only in headless Chrome (60 fps); not measured on a slow laptop                            | n/a                                                            |
+
 ## Things a human should still check
 
 1. **Sound.** Play both levels once with speakers on (music moods, howl, heartbeat, wind, engine).
 2. **Feel.** Chase and parry timing were tuned by script, not by hand.
 3. **Video.** Record the 2 to 5 minute demo (plan in the README).
 4. **Phones.** New moves are keyboard only.
+5. **Darkness.** Level 4 is deliberately dark outside the light pools. Check it is still readable on your screen.

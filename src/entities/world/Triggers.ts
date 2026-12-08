@@ -56,6 +56,13 @@ export class Checkpoint extends Phaser.Physics.Arcade.Sprite implements Touchabl
 
   constructor(scene: GameScene, x: number, y: number) {
     super(scene, x, tileFloor(y) - 20, ART.checkpoint, 0);
+    scene.dfx.addLight({
+      x,
+      y: tileFloor(y) - 30,
+      radius: 120,
+      color: 0x9be7ff,
+      power: 0.7,
+    });
     scene.add.existing(this);
     scene.physics.add.existing(this, true);
     scene.groups.triggers.add(this);

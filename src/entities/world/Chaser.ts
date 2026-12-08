@@ -84,6 +84,7 @@ export class Chaser {
           .setTint(i === 0 ? 0xffffff : 0xc9d2e0);
         wolf.play({ key: 'wolf-run', frameRate: 12, startFrame: i % 2 });
         this.sprites.push(wolf);
+        scene.dfx.addCaster(wolf);
       });
       audio.sfx('howl');
       audio.setMusic('tense', 500);
@@ -104,6 +105,17 @@ export class Chaser {
         .setDepth(DEPTH.enemies + 2)
         .setAlpha(0);
       scene.tweens.add({ targets: this.eyes, alpha: 1, duration: 500 });
+      // Its eyes are the only light it brings.
+      scene.dfx.addLight({
+        x: 0,
+        y: 0,
+        radius: 60,
+        color: 0xff3030,
+        power: 0.7,
+        owner: this.eyes,
+        follow: true,
+      });
+      scene.dfx.addCaster(beast);
       // The music stops. Only wind and footsteps remain.
       audio.setMusic(null, 600);
       audio.startLoop('wind', 0.7);

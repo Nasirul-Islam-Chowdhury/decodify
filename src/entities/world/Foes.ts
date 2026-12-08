@@ -207,6 +207,15 @@ export class Projectile extends Phaser.Physics.Arcade.Image {
     this.body.setVelocity(vx, vy);
     this.setRotation(Math.atan2(vy, vx));
     this.dieAt = scene.time.now + 4200;
+    scene.dfx.addLight({
+      x: 0,
+      y: 0,
+      radius: 70,
+      color: owner?.kind === 'sentinel' ? 0xff4a4a : 0xfff1d6,
+      power: owner?.kind === 'sentinel' ? 0.8 : 0.35,
+      owner: this,
+      follow: true,
+    });
   }
 
   /** Send it back where it came from, faster. */

@@ -15,6 +15,7 @@
   },
   "hint": "New moves: jump again in mid-air to FLIP  ·  hold DOWN to SLIDE  ·  bump the mystery boxes!",
   "snow": 0.8,
+  "depth": true,
   "medal": {
     "goldMs": 120000,
     "silverMs": 180000

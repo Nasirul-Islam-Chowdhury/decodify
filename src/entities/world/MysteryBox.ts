@@ -47,6 +47,7 @@ export class MysteryBox extends Phaser.Physics.Arcade.Image {
     scene.physics.add.existing(this, true);
     this.setDepth(DEPTH.items);
     scene.groups.boxes.add(this);
+    scene.dfx.addLight({ x, y, radius: 95, color: 0xffd76a, power: 0.65, owner: this });
 
     this.icon = scene.add
       .image(x, y - 34, ART.iconLifebuoy)
