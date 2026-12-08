@@ -145,9 +145,12 @@ Story-critical lines (the clues, the reveal, the ending) are always scripted, so
 
 ### What was tested, and what was not
 
-- Tested against a **local stand-in server** that speaks the OpenAI wire format but returns canned text (it is not a language model): valid replies are shown with the AI tag; over-long / URL / bracket junk, non-JSON, wrong-shape replies, HTTP 500, a 20 second delay and a dead server all fall back to scripted lines with no stall (62 fps throughout) and no crash. The proxy added the key; the browser never sent it.
-- **Not tested with a real language model**: no gateway or key was available while building. The quality of real model lines is therefore unverified; the validation above is what stands between a model and the screen.
-- With the companion on and the model unreachable, the browser itself logs "Failed to load resource" for each failed request. The game is unaffected.
+- **Tested with a real model:** Google Gemini (`gemini-3.5-flash-lite`) through its OpenAI-compatible endpoint, using the settings shown in `.env.example`. In the real game the Observer spoke model-written lines in 1-4 and 1-5 (for example _"The darkness here keeps every shadow you leave behind."_), shown with the AI tag, and STATIC reworded a hint (_"Flip with your second jump! You got this!"_). In the same session one reply took longer than the 7 second budget and one request got an HTTP 503 from the provider; both times the game carried on with scripted lines.
+- **Tested against a local stand-in server** (OpenAI wire format, canned text, not a language model) for the failure cases: over-long / URL / bracket junk, non-JSON, wrong-shape replies, HTTP 500, a 20 second delay and a dead server all fall back to scripted lines with no stall (62 fps throughout) and no crash.
+- **Key handling checked:** the proxy added the key; the browser never sent it; the key is not in `dist/` or anywhere in the repository.
+- Only one model was tried, for a handful of scenes. Other models may be slower or write differently; the validation above is what stands between any model and the screen.
+- With the companion on and the model unreachable or overloaded, the browser itself logs "Failed to load resource" for each failed request. The game is unaffected.
+- The AI needs the Vite proxy (`npm run dev` or `npm run preview`). A static copy of `dist/` has no proxy, so there everything is scripted.
 - "AI rivals" in the race are small local rule-based racers (`src/entities/world/Race.ts`), not a language model and not online multiplayer.
 
 ## Asset credits
@@ -195,7 +198,7 @@ Solo entry.
 7. **2:50** 1-5: memory fragments and windows, fading platforms, the Observer's reveal.
 8. **3:20** The three Memory Cores (moving platform; slide + flip; signal platforms), the gate opening.
 9. **4:00** The Final Truth cinematic, final results, the corrupted title screen.
-10. **4:25** AI: pause menu `I` toggle and status; fail twice at a pit to show the adaptive hint; (if you have a gateway) an Observer line with the AI tag, then stop the gateway and show the same scene falling back.
+10. **4:25** AI: pause menu `I` toggle and status; fail twice at a pit to show the adaptive hint; an Observer line with the AI tag (needs a key in `.env.local`), then switch it off with `I` and show the same scene with scripted lines.
 11. **4:50** Terminal: `npm run check` passing.
 
 ## Scripts

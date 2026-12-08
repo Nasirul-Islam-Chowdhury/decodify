@@ -17,6 +17,9 @@ export default defineConfig({
   },
   webServer: {
     command: 'npm run build && npm run preview -- --port 4317 --strictPort',
+    // Always test what a judge gets: no AI settings, even when the developer
+    // has a `.env.local` that switches the AI companion on.
+    env: { VITE_AI_BASE_URL: '' },
     url: 'http://localhost:4317',
     timeout: 180_000,
     reuseExistingServer: false,
