@@ -104,10 +104,11 @@ export class LevelSelectScene extends Phaser.Scene {
 
   private createCard(world: World, level: LevelDef, localIndex: number, y: number): void {
     const unlocked = save.isUnlocked(level.id);
-    // Sized so that four cards fit across the 960px screen.
-    const width = 205;
+    // Sized so that every card fits across the 960px screen (five today).
+    const count = world.levels.length;
+    const gap = count > 4 ? 12 : 22;
+    const width = Math.min(205, Math.floor((GAME.WIDTH - 40 - (count - 1) * gap) / count));
     const height = 178;
-    const gap = 22;
     const total = world.levels.length * width + (world.levels.length - 1) * gap;
     const x = GAME.WIDTH / 2 - total / 2 + width / 2 + localIndex * (width + gap);
 
@@ -125,7 +126,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const name = this.add
       .text(0, -30, level.name, {
         fontFamily: GAME.FONT,
-        fontSize: '20px',
+        fontSize: width < 190 ? '18px' : '20px',
         color: unlocked ? '#ffffff' : '#7d8ea6',
         align: 'center',
         wordWrap: { width: width - 30 },
@@ -142,7 +143,7 @@ export class LevelSelectScene extends Phaser.Scene {
         bestMs !== undefined ? `${bestLine}\nbest time  ${formatTime(bestMs)}` : bestLine,
         {
           fontFamily: GAME.MONO,
-          fontSize: '12px',
+          fontSize: width < 190 ? '10px' : '12px',
           color: '#b9c9dd',
           align: 'center',
         },

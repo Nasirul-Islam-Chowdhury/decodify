@@ -9,6 +9,12 @@ export interface GhostActorOptions {
   fromMs?: number;
   /** Horizontal shift applied to every sample, px. */
   dx?: number;
+  /** Vertical shift applied to every sample, px. */
+  dy?: number;
+  /** Keep the ghost inside this band (a memory window has a frame). */
+  yClamp?: { min: number; max: number };
+  /** A soft glow around the ghost, so it reads clearly against the dark. */
+  aura?: boolean;
   /**
    * Squeeze the run's horizontal travel around its end point (1 = true
    * positions). The hall uses a small value so a long run stays on screen:
@@ -29,6 +35,9 @@ export interface GhostActorOptions {
  */
 export class GhostActor {
   private sprite: Phaser.GameObjects.Sprite;
+  private aura?: Phaser.GameObjects.Sprite;
+  private dy: number;
+  private yClamp?: { min: number; max: number };
   private fromMs: number;
   private durationMs: number;
   private dx: number;
@@ -46,6 +55,8 @@ export class GhostActor {
   ) {
     this.fromMs = options.fromMs ?? 0;
     this.dx = options.dx ?? 0;
+    this.dy = options.dy ?? 0;
+    this.yClamp = options.yClamp;
     this.xScale = options.xScale ?? 1;
     this.endX = ghostEndX(run);
     this.loop = options.loop ?? false;
@@ -58,6 +69,16 @@ export class GhostActor {
       .setTint(options.tint ?? 0xb9a6ff)
       .setAlpha(0);
     this.sprite.play('player-run');
+    if (options.aura) {
+      this.aura = scene.add
+        .sprite(0, 0, PLAYER_SPEC.texture, 0)
+        .setDepth(DEPTH.player - 4)
+        .setTint(options.tint ?? 0xb9a6ff)
+        .setBlendMode('ADD')
+        .setScale(1.45)
+        .setAlpha(0);
+      this.aura.play('player-run');
+    }
     // A ghost glows faintly, and casts no shadow.
     scene.dfx.addLight({
       x: 0,
@@ -91,17 +112,23 @@ export class GhostActor {
     const fadeIn = Math.min(1, t / 400);
     const fadeOut = t > this.durationMs ? 1 - (t - this.durationMs) / hold : 1;
     const flicker = 0.85 + 0.15 * Math.sin(this.t / 60);
-    this.sprite
-      .setPosition(this.endX + (sample.x - this.endX) * this.xScale + this.dx, sample.y)
+    let y = sample.y + this.dy;
+    if (this.yClamp) y = Math.min(this.yClamp.max, Math.max(this.yClamp.min, y));
+    const x = this.endX + (sample.x - this.endX) * this.xScale + this.dx;
+    const alpha = this.alpha * fadeIn * Math.max(0, fadeOut) * flicker;
+    this.sprite.setPosition(x, y).setAngle(sample.angle).setFlipX(sample.flipX).setAlpha(alpha);
+    this.aura
+      ?.setPosition(x, y)
       .setAngle(sample.angle)
       .setFlipX(sample.flipX)
-      .setAlpha(this.alpha * fadeIn * Math.max(0, fadeOut) * flicker);
+      .setAlpha(alpha * 0.4);
   }
 
   destroy(): void {
     if (this.done) return;
     this.done = true;
     this.sprite.destroy();
+    this.aura?.destroy();
   }
 }
 

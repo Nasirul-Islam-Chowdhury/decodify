@@ -87,6 +87,19 @@ const LOOKS: Record<string, Look> = {
     fore: 0x05030a,
     cloud: 0xbdb3e6,
   },
+  // Level 5: the archive glows from inside, so its edges are lit, not shaded.
+  archive: {
+    dark: true,
+    darkness: 0x04061c,
+    face: 0x24347c,
+    faceBack: 0x18245c,
+    faceLip: 0x8fe3ff,
+    faceEdge: 0x0a0e2c,
+    farA: 0x202a78,
+    farB: 0x141a52,
+    fore: 0x03041a,
+    cloud: 0x9be7ff,
+  },
 };
 
 export interface LightOptions {
@@ -162,7 +175,7 @@ export class DepthFx {
     this.enabled = def.depth === true;
     this.look = LOOKS[def.theme ?? ''] ?? LOOKS.pines;
     // Lights are added while the level is being built, so textures come first.
-    if (this.enabled) makeTextures(scene, this.themeKey());
+    if (this.enabled) makeTextures(scene, def.theme && def.theme in LOOKS ? def.theme : 'pines');
   }
 
   /** Call once, after the level and the hero exist. */
@@ -469,6 +482,8 @@ export class DepthFx {
   /* -------------------------------------------------------------- layers */
 
   private themeKey(): string {
+    const theme = this.scene.levelDef?.theme ?? '';
+    if (theme in LOOKS) return theme;
     return this.look.dark ? 'canyon' : 'pines';
   }
 
@@ -671,6 +686,13 @@ function deadTree(ctx: Ctx, cx: number, base: number, height: number): void {
   ctx.stroke();
 }
 
+/** A data tower: a slab with a narrower cap and an antenna. */
+function tower(ctx: Ctx, cx: number, base: number, height: number, width: number): void {
+  ctx.fillRect(cx - width / 2, base - height, width, height);
+  ctx.fillRect(cx - width / 4, base - height - height * 0.14, width / 2, height * 0.14);
+  ctx.fillRect(cx - 1, base - height - height * 0.34, 2, height * 0.2);
+}
+
 function makeTextures(scene: Phaser.Scene, theme: string): void {
   // A soft round light: bright in the middle, gone at the edge.
   softTexture(scene, TEX.light, 128, 128, 1, (ctx) => {
@@ -707,6 +729,7 @@ function makeTextures(scene: Phaser.Scene, theme: string): void {
 
   const W = 1024;
   const canyon = theme === 'canyon';
+  const archive = theme === 'archive';
   const strip = (
     name: string,
     height: number,
@@ -722,24 +745,29 @@ function makeTextures(scene: Phaser.Scene, theme: string): void {
 
   // Far away: small, many, very soft.
   strip('farA', 200, 4, 11, (ctx, rnd) => {
-    for (let x = 0; x < W; x += canyon ? 150 : 34) {
+    for (let x = 0; x < W; x += canyon ? 150 : archive ? 64 : 34) {
       const cx = x + rnd() * 20;
-      const h = canyon ? 90 + rnd() * 80 : 60 + rnd() * 50;
-      const w = 70 + rnd() * 50;
-      wrapped(W, cx, (c) => (canyon ? spire(ctx, c, 200, h, w) : pine(ctx, c, 200, h)));
+      const h = canyon ? 90 + rnd() * 80 : archive ? 50 + rnd() * 90 : 60 + rnd() * 50;
+      const w = archive ? 22 + rnd() * 26 : 70 + rnd() * 50;
+      wrapped(W, cx, (c) => {
+        if (archive) tower(ctx, c, 200, h, w);
+        else if (canyon) spire(ctx, c, 200, h, w);
+        else pine(ctx, c, 200, h);
+      });
     }
     ctx.fillRect(0, 186, W, 14);
   });
 
   // Closer: bigger, fewer, a little sharper.
   strip('farB', 200, 2.5, 23, (ctx, rnd) => {
-    for (let x = 0; x < W; x += canyon ? 210 : 74) {
+    for (let x = 0; x < W; x += canyon ? 210 : archive ? 128 : 74) {
       const cx = x + rnd() * 40;
-      const h = canyon ? 70 + rnd() * 70 : 100 + rnd() * 80;
+      const h = canyon ? 70 + rnd() * 70 : archive ? 80 + rnd() * 80 : 100 + rnd() * 80;
       const w = 46 + rnd() * 30;
       const rock = rnd() < 0.55;
       wrapped(W, cx, (c) => {
-        if (!canyon) pine(ctx, c, 200, h);
+        if (archive) tower(ctx, c, 200, h, w);
+        else if (!canyon) pine(ctx, c, 200, h);
         else if (rock) spire(ctx, c, 200, h, w);
         else deadTree(ctx, c, 200, h + 30);
       });
@@ -754,6 +782,11 @@ function makeTextures(scene: Phaser.Scene, theme: string): void {
       const size = 26 + rnd() * 30;
       const blades = [0, 1, 2, 3, 4].map(() => 22 + rnd() * 10);
       wrapped(W, cx, (c) => {
+        if (archive) {
+          ctx.fillRect(c - size, 100 - size * 0.9, size * 2, size);
+          ctx.fillRect(c - size * 0.4, 100 - size * 1.5, size * 0.8, size);
+          return;
+        }
         if (canyon) {
           spire(ctx, c, 100, size + 14, size * 1.3);
           return;

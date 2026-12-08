@@ -15,9 +15,27 @@ import {
   Tree,
   type SnowmanMode,
 } from '@/entities/world/Critters';
+import {
+  ArchiveGate,
+  ArchivePiece,
+  Beam,
+  FadePlatform,
+  Firewall,
+  GuideTrace,
+  MemoryCore,
+  MemoryFragment,
+  SIGNAL,
+  SignalLamp,
+  SignalPlatform,
+  addHintZone,
+  spawnMemoryWindow,
+  spawnTally,
+} from '@/entities/world/Archive';
 import { Boar, Shooter, Wolf } from '@/entities/world/Foes';
 import { Branch, Fire, FireJet, Icicle, Log } from '@/entities/world/Hazards';
 import { MysteryBox, boxOptions } from '@/entities/world/MysteryBox';
+import { Observer } from '@/entities/world/Observer';
+import type { FailCause } from '@/ai/hints';
 import {
   Checkpoint,
   FinishFlag,
@@ -219,6 +237,112 @@ registerEntity(
 registerEntity(
   'trigger.ending',
   (scene, spec) => new Trigger(scene, spec.x, (s) => s.playEnding()),
+);
+
+/* ------------------------------------------- THE LAST OBSERVER + LEVEL 5 */
+
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
+// The recurring human character. `lines` are his scripted words (always said
+// first, and the whole dialogue when no AI is available); `beat` and `intent`
+// tell the AI companion what the conversation is for.
+//   "form": "friendly" | "ghost" | "truth"     "mode": "talk" | "bark"
+//   "leave": true  -> he fades away once he has spoken and you move on
+//   "linesAfter"   -> used instead once every Memory Core is carried
+registerEntity('npc.observer', (scene, spec) => {
+  const form = spec.form === 'ghost' || spec.form === 'truth' ? spec.form : 'friendly';
+  return new Observer(scene, spec.x, spec.y, {
+    beat: str(spec.beat, `observer-${Math.round(spec.x)}`),
+    intent: str(spec.intent, 'The Observer shares a clue.'),
+    form,
+    lines: strings(spec.lines).length > 0 ? strings(spec.lines) : ['...'],
+    linesAfter: strings(spec.linesAfter),
+    mode: spec.mode === 'bark' ? 'bark' : 'talk',
+    leave: spec.leave === true,
+    event: typeof spec.event === 'string' ? spec.event : undefined,
+  });
+});
+
+// Memory Cores ("core": 1 | 2 | 3) and the gate they open.
+registerEntity('core', (scene, spec) => new MemoryCore(scene, spec.x, spec.y, num(spec.core, 1)));
+registerEntity('archive.gate', (scene, spec) => new ArchiveGate(scene, spec.x, spec.y));
+
+// Platforms: glass that fades after you land, and pairs that take turns.
+registerEntity('platform.fade', (scene, spec) => new FadePlatform(scene, spec.x, spec.y));
+registerEntity(
+  'platform.signal',
+  (scene, spec) =>
+    new SignalPlatform(
+      scene,
+      spec.x,
+      spec.y,
+      spec.group === 1 ? 1 : 0,
+      num(spec.period, SIGNAL.periodMs),
+    ),
+);
+registerEntity(
+  'signal.lamp',
+  (scene, spec) => new SignalLamp(scene, spec.x, spec.y, num(spec.period, SIGNAL.periodMs)),
+);
+
+// Energy hazards: slide under the beam, flip through the firewall.
+registerEntity('hazard.beam', (scene, spec) => new Beam(scene, spec.x, spec.y));
+registerEntity('hazard.firewall', (scene, spec) => new Firewall(scene, spec.x, spec.y));
+
+// Scenery, the windows that replay recorded runs, and the scripted guide.
+registerEntity(
+  'deco.fragment',
+  (scene, spec) =>
+    new MemoryFragment(scene, spec.x, spec.y, num(spec.frame, 0), spec.collect === true),
+);
+registerEntity('deco.arch', (scene, spec) => new ArchivePiece(scene, spec.x, spec.y, 'arch'));
+registerEntity('deco.pillar', (scene, spec) => new ArchivePiece(scene, spec.x, spec.y, 'pillar'));
+registerEntity('deco.tally', (scene, spec) => spawnTally(scene, spec.x, spec.y));
+registerEntity('echo.memory', (scene, spec) =>
+  spawnMemoryWindow(scene, spec.x, spec.y, str(spec.level, '1-3')),
+);
+registerEntity('guide.trace', (scene, spec) => {
+  const moves = Array.isArray(spec.moves)
+    ? (spec.moves as Array<{ x?: unknown; move?: unknown }>)
+        .filter((m) => typeof m?.x === 'number')
+        .map((m) => ({
+          x: px(m.x as number),
+          move: m.move === 'slide' ? ('slide' as const) : ('flip' as const),
+        }))
+    : [];
+  return new GuideTrace(scene, spec.x, spec.y, px(num(spec.endX, 0)), moves);
+});
+
+// Names what a fall between columns `x` and `x1` really was, for the hints.
+registerEntity('hint.zone', (scene, spec) =>
+  addHintZone(
+    scene,
+    (spec.x - GAME.TILE_SIZE / 2) / GAME.TILE_SIZE,
+    num(spec.x1, 0),
+    str(spec.cause, 'pit') as FailCause,
+  ),
+);
+
+// The closing cinematic of the story.
+registerEntity(
+  'trigger.finale',
+  (scene, spec) => new Trigger(scene, spec.x, (s) => s.playFinale()),
+);
+// A one-line story beat: a banner and a flash as you cross into a new place.
+registerEntity(
+  'trigger.transition',
+  (scene, spec) =>
+    new Trigger(
+      scene,
+      spec.x,
+      (s) => {
+        s.fx.banner(str(spec.text, ''), '#9be7ff');
+        bus.emit('screen:flash', { color: 0x6cd8ff, ms: 320 });
+        bus.emit('screen:glitch', { ms: 180 });
+      },
+      `transition:${Math.round(spec.x)}`,
+    ),
 );
 
 // Nothing else needed: importing this file runs the registrations.

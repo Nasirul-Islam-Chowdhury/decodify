@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
+import { companion } from '@/ai/companion';
 import { audio } from '@/systems/Audio';
 import { Button } from '@/ui/Button';
 import { input } from '@/systems/InputManager';
@@ -8,6 +9,7 @@ import { input } from '@/systems/InputManager';
 export class PauseScene extends Phaser.Scene {
   private levelId = '1-1';
   private volumeText!: Phaser.GameObjects.Text;
+  private aiText!: Phaser.GameObjects.Text;
   private handled = new WeakSet<KeyboardEvent>();
 
   constructor() {
@@ -17,12 +19,14 @@ export class PauseScene extends Phaser.Scene {
   create(data: { levelId?: string }): void {
     this.levelId = data.levelId ?? '1-1';
     input.clearTransient();
+    // Above the HUD, so a radio line or a dialogue panel never covers the menu.
+    this.scene.bringToTop();
 
     this.add
       .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x05080d, 0.72)
       .setOrigin(0)
       .setScrollFactor(0)
-      .setDepth(DEPTH.overlay - 1);
+      .setDepth(-1);
 
     this.add
       .text(GAME.WIDTH / 2, 92, 'PAUSED', {
@@ -88,11 +92,24 @@ export class PauseScene extends Phaser.Scene {
       .text(
         GAME.WIDTH / 2,
         478,
-        'move A/D ← →   jump SPACE (again in the air = flip)   slide ↓   shield K / X / Shift (tap = parry)',
+        'move A/D ← →   jump SPACE (again in the air = flip)   slide ↓   shield K / X / Shift (tap = parry)   talk E',
         { fontFamily: GAME.MONO, fontSize: '11px', color: '#8fa3bb' },
       )
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
+
+    // --- AI story companion ------------------------------------------------
+    this.aiText = this.add
+      .text(GAME.WIDTH / 2, 510, '', {
+        fontFamily: GAME.MONO,
+        fontSize: '12px',
+        color: '#7ef2d0',
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.overlay)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.toggleAi());
+    this.refreshAi();
 
     this.input.keyboard?.on('keydown-ESC', () => this.resume());
     this.input.keyboard?.on('keydown-P', () => this.resume());
@@ -103,6 +120,7 @@ export class PauseScene extends Phaser.Scene {
       if (this.handled.has(event)) return;
       this.handled.add(event);
       if (event.code === 'KeyM') this.toggleMute();
+      if (event.code === 'KeyI') this.toggleAi();
       if (event.code === 'BracketLeft') this.music(-0.1);
       if (event.code === 'BracketRight') this.music(0.1);
       if (event.code === 'Minus') this.sfx(-0.1);
@@ -119,6 +137,24 @@ export class PauseScene extends Phaser.Scene {
     audio.sfxVolume = Math.round((audio.sfxVolume + step) * 10) / 10;
     this.refreshVolume();
     audio.sfx('coin');
+  }
+
+  private toggleAi(): void {
+    companion.setEnabled(!companion.enabled);
+    this.refreshAi();
+  }
+
+  /** Says honestly what the companion is doing right now. */
+  private refreshAi(): void {
+    const what = {
+      off: 'OFF  ·  scripted dialogue and hints, no network',
+      standby: 'ON  ·  waiting for the first line',
+      live: 'ON  ·  the model is answering',
+      offline: 'ON  ·  no answer from the model, using scripted lines',
+    }[companion.status];
+    this.aiText
+      .setText(`I   AI story companion:  ${what}`)
+      .setColor(companion.status === 'offline' ? '#ffd166' : '#7ef2d0');
   }
 
   private toggleMute(): void {

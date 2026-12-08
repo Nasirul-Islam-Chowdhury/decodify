@@ -13,47 +13,49 @@ One list for every requested feature, with its real status and where it lives.
 
 **How things were tested**
 
-- `unit`: `tests/unit/*.test.ts` (88 tests, `npm test`)
-- `e2e`: `tests/e2e/*.spec.ts` (7 tests, `npm run test:e2e`)
+- `unit`: `tests/unit/*.test.ts` (245 tests, `npm test`)
+- `e2e`: `tests/e2e/*.spec.ts` (9 tests, `npm run test:e2e`)
 - `play`: scripted headless play-through of the real build, checking game state and screenshots
+- `bot`: the hero driven through the level by real keyboard events (no teleporting), to prove a challenge can be beaten with the actual controls
+- `stand-in`: the AI request path run against a local server that speaks the OpenAI wire format but returns canned text. It is **not** a language model
 - Sound cannot be judged by a headless browser. Every sound item below is marked **Completed (not heard)**: the calls run without errors, but a human still has to listen once.
 
-Last full gate: `npm run check` passes (identity, secret scan, validate, typecheck, 88 unit tests, build).
+Last full gate: `npm run check` passes (identity, secret scan, validate, typecheck, 245 unit tests, build).
 
 ---
 
 ## Hackathon rules
 
-| Rule                                                                 | Status                                                         | Where                                                                |
-| :------------------------------------------------------------------- | :------------------------------------------------------------- | :------------------------------------------------------------------- |
-| Name stays **Decodify** (title screen, tab, README heading, package) | Tested (`npm run check` identity step)                         | `src/scenes/BootScene.ts`, `index.html`, `README.md`, `package.json` |
-| At least 2 new levels                                                | Tested (e2e)                                                   | `src/levels/world1/1-3.json`, `1-4.json`, `src/levels/worlds.ts`     |
-| At least 1 custom mechanic                                           | Tested                                                         | flip combo, parry shield, chases, AI race, rides, ghosts (see below) |
-| Playable Level 1 → last level, no crash / softlock                   | Tested (e2e: 1-1 → 1-2, and 1-3 → 1-4 → ending → title → menu) | `tests/e2e/smoke.spec.ts`, `tests/e2e/frozen.spec.ts`                |
-| `U` on Level Select unlocks every level for judges                   | Tested (e2e)                                                   | `src/scenes/LevelSelectScene.ts`                                     |
-| No API keys in `src/`, no `.env.local` / `node_modules` committed    | Tested (`npm run check` secret scan, `.gitignore`)             | n/a                                                                  |
-| Works fully offline, no AI service needed                            | Tested (the game never calls `src/ai/client.ts`)               | README "AI and offline behaviour"                                    |
-| README lists levels, mechanics, controls, credits, offline behaviour | Completed                                                      | `README.md`                                                          |
-| 2 to 5 minute demo video                                             | **Missing** (must be recorded by a human)                      | plan in `README.md`                                                  |
+| Rule                                                                 | Status                                                                                                                        | Where                                                                        |
+| :------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------- |
+| Name stays **Decodify** (title screen, tab, README heading, package) | Tested (`npm run check` identity step)                                                                                        | `src/scenes/BootScene.ts`, `index.html`, `README.md`, `package.json`         |
+| At least 2 new levels (this build has 3)                             | Tested (e2e)                                                                                                                  | `src/levels/world1/1-3.json`, `1-4.json`, `1-5.json`, `src/levels/worlds.ts` |
+| At least 1 custom mechanic                                           | Tested                                                                                                                        | flip combo, parry shield, chases, AI race, rides, ghosts (see below)         |
+| Playable Level 1 → last level, no crash / softlock                   | Tested (e2e: 1-1 → 1-2, and 1-3 → 1-4 → 1-5 → finale → title → menu; bot: 1-5 start to finish with zero deaths)               | `tests/e2e/smoke.spec.ts`, `tests/e2e/frozen.spec.ts`                        |
+| `U` on Level Select unlocks every level for judges                   | Tested (e2e)                                                                                                                  | `src/scenes/LevelSelectScene.ts`                                             |
+| No API keys in `src/`, no `.env.local` / `node_modules` committed    | Tested (`npm run check` secret scan, `.gitignore`)                                                                            | n/a                                                                          |
+| Works fully offline, no AI service needed                            | Tested (e2e: a full 1-3 → 1-5 run with the companion off makes zero `/llm` requests; stand-in: every failure mode falls back) | README "AI and offline behaviour"                                            |
+| README lists levels, mechanics, controls, credits, offline behaviour | Completed                                                                                                                     | `README.md`                                                                  |
+| 2 to 5 minute demo video                                             | **Missing** (must be recorded by a human)                                                                                     | plan in `README.md`                                                          |
 
 ## Core flow and systems
 
-| Feature                                                                                       | Status                                | Where                                                         |
-| :-------------------------------------------------------------------------------------------- | :------------------------------------ | :------------------------------------------------------------ |
-| Title → Level Select → Level 3 → Results → Level 4 → Ending → Final Results → corrupted Title | Tested (e2e)                          | `src/scenes/*`                                                |
-| Starter levels 1-1 and 1-2 unchanged and playable                                             | Existing, Tested (e2e)                | `src/levels/world1/1-1.json`, `1-2.json`                      |
-| Pause / resume / restart / quit                                                               | Tested (play)                         | `src/scenes/PauseScene.ts`, `GameScene.ts`                    |
-| Game over when lives run out                                                                  | Tested (play)                         | `GameScene.gameOver()`                                        |
-| Checkpoints: respawn there, +1 life, banked coins stay banked                                 | Tested (play)                         | `src/entities/world/Triggers.ts`, `GameScene.setCheckpoint()` |
-| Run stats: time, coins, flips, close calls, parries, deaths                                   | Tested (unit + play)                  | `src/systems/RunStats.ts`                                     |
-| Medals from time, deaths and coins                                                            | Tested (unit + e2e)                   | `src/systems/rules.ts` (`calcMedal`)                          |
-| Best medal + best time per level, shown on Level Select                                       | Tested (unit); card display Completed | `src/systems/Progress.ts`, `LevelSelectScene.ts`              |
-| Controls shown on title and pause screens                                                     | Tested (play, screenshot)             | `BootScene.ts`, `PauseScene.ts`                               |
-| Separate music / sound volume, mute, saved between visits                                     | Tested (play)                         | `PauseScene.ts`, `src/systems/Audio.ts`                       |
-| Music moods cross-fade per zone; loops stop on pause                                          | Completed (not heard)                 | `Audio.ts`, `GameScene.updateMood()`                          |
-| No sound spam (per-sound rate limit)                                                          | Completed (not heard)                 | `Audio.ts`                                                    |
-| Touch controls for move / jump                                                                | Existing                              | `src/ui/TouchControls.ts`                                     |
-| Touch controls for slide / shield / plane steering                                            | **Missing** (keyboard only)           | n/a                                                           |
+| Feature                                                                                                                    | Status                                | Where                                                         |
+| :------------------------------------------------------------------------------------------------------------------------- | :------------------------------------ | :------------------------------------------------------------ |
+| Title → Level Select → Level 3 → Results → Level 4 → Ending → Results → Level 5 → Finale → Final Results → corrupted Title | Tested (e2e)                          | `src/scenes/*`                                                |
+| Starter levels 1-1 and 1-2 unchanged and playable                                                                          | Existing, Tested (e2e)                | `src/levels/world1/1-1.json`, `1-2.json`                      |
+| Pause / resume / restart / quit                                                                                            | Tested (play)                         | `src/scenes/PauseScene.ts`, `GameScene.ts`                    |
+| Game over when lives run out                                                                                               | Tested (play)                         | `GameScene.gameOver()`                                        |
+| Checkpoints: respawn there, +1 life, banked coins stay banked                                                              | Tested (play)                         | `src/entities/world/Triggers.ts`, `GameScene.setCheckpoint()` |
+| Run stats: time, coins, flips, close calls, parries, deaths                                                                | Tested (unit + play)                  | `src/systems/RunStats.ts`                                     |
+| Medals from time, deaths and coins                                                                                         | Tested (unit + e2e)                   | `src/systems/rules.ts` (`calcMedal`)                          |
+| Best medal + best time per level, shown on Level Select                                                                    | Tested (unit); card display Completed | `src/systems/Progress.ts`, `LevelSelectScene.ts`              |
+| Controls shown on title and pause screens                                                                                  | Tested (play, screenshot)             | `BootScene.ts`, `PauseScene.ts`                               |
+| Separate music / sound volume, mute, saved between visits                                                                  | Tested (play)                         | `PauseScene.ts`, `src/systems/Audio.ts`                       |
+| Music moods cross-fade per zone; loops stop on pause                                                                       | Completed (not heard)                 | `Audio.ts`, `GameScene.updateMood()`                          |
+| No sound spam (per-sound rate limit)                                                                                       | Completed (not heard)                 | `Audio.ts`                                                    |
+| Touch controls for move / jump                                                                                             | Existing                              | `src/ui/TouchControls.ts`                                     |
+| Touch controls for slide / shield / plane steering                                                                         | **Missing** (keyboard only)           | n/a                                                           |
 
 ## Level 3: Whispering Pines
 
@@ -110,9 +112,82 @@ Last full gate: `npm run check` passes (identity, secret scan, validate, typeche
 | Title screen is corrupted after the ending; the menu still works                                                                                                      | Tested (e2e + play)                                         | `BootScene.ts` (`TitleScene`)                                                            |
 | Result: Time, Successful Parries, Total Coins, Total Deaths, Medal, dark style                                                                                        | Tested (play screenshot)                                    | `ResultScene.ts`                                                                         |
 
-## 2.5D depth pass (both new levels)
+## The Last Observer (recurring human character)
 
-The game is still 2D to play. This pass only changes how it is drawn; no collision changed. It is on for 1-3 and 1-4 (`"depth": true`) and off for the starter levels.
+| Feature                                                                                  | Status                                                                      | Where                                                   |
+| :--------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------ |
+| One design in 1-3, 1-4 and 1-5: winter outfit, goggles, lantern; idle, walk, talk, react | Tested (play screenshots of idle and talk); walk and react frames Completed | `src/core/gameArt.ts`, `src/entities/world/Observer.ts` |
+| Proximity greeting, `E` / `Enter` to continue, closes when you walk away                 | Tested (e2e + play)                                                         | `Observer.ts`, `GameScene.interact()`                   |
+| Dialogue panel: portrait, name, typed text, continue prompt, AI tag only for model lines | Tested (e2e + play screenshot)                                              | `src/ui/DialoguePanel.ts`, `HudScene.ts`                |
+| Smooth fade in / out; ghost form in 1-4 (pale, translucent, leaves after speaking)       | Tested (play screenshot)                                                    | `Observer.ts`                                           |
+| 1-3: one encounter per zone (27, 125, 156 bark, 204, 270 bark) with the required lines   | Tested (play: every line read back in order)                                | `scripts/gen-levels.mjs`                                |
+| 1-4: entrance, archers, AGAIN stone (+ Shadow line), echoes (points to 1-5)              | Tested (play: every line read back in order)                                | `scripts/gen-levels.mjs`                                |
+| 1-5: archive meeting, gate (different lines once all cores are carried), final cinematic | Tested (e2e + bot)                                                          | `scripts/gen-levels.mjs`, `GameScene.playFinale()`      |
+| Complex NPC AI (pathfinding, following)                                                  | Not built, on purpose (the brief asked for none)                            | n/a                                                     |
+
+## Additions to Levels 3 and 4 in this pass
+
+The maps, coins, hazards, STATIC lines and medal times of both levels are unchanged: the generator asserts 374 tiles / 147 coins for 1-3 and 342 tiles / 63 ground coins + 101 sky coins for 1-4, and a diff against the previous commit shows only added objects.
+
+> Note on the 1-4 coin count: the brief says "78 ground coins, 101 sky coins". The committed level has always had 63 coins on the ground and 101 in the sky (15 on the plane's trail + 86 spelling AGAIN). 78 is 63 + the 15 trail coins. Nothing was removed.
+
+| Feature                                                                                                                                                                                                                      | Status                                                            | Where                                      |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------- | :----------------------------------------- |
+| Chase camera leads ahead of the hero during the wolf and Shadow chases                                                                                                                                                       | Tested (play: follow offset −70 while chased)                     | `GameScene.ts`                             |
+| Escape moment: slow motion, zoom punch, "ESCAPED!", then time restores                                                                                                                                                       | Tested (play, 1-3 wolves); 1-4 Shadow Completed                   | `GameScene.escapeMoment()`                 |
+| Close call: hit-stop and sparks                                                                                                                                                                                              | Completed                                                         | `GameScene.closeCall()`                    |
+| Race HUD: panel, flag, place-change pulse with ▲ / ▼                                                                                                                                                                         | Completed (panel seen; pulse not individually seen)               | `HudScene.ts`                              |
+| 1-4 AGAIN made meaningful: echo word behind the sky coins that brightens as you collect; tally stone with one scratch per stored run ("no marks yet" on a first run)                                                         | Tested for the stone (play screenshot); echo word Completed       | `Triggers.ts`, `Archive.ts` (`spawnTally`) |
+| 1-4 ending leads on to 1-5 (Enter on the results starts The Final Memory)                                                                                                                                                    | Tested (e2e)                                                      | `ResultScene.ts`, `worlds.ts`              |
+| 1-4 extra crows at the entrance                                                                                                                                                                                              | Completed                                                         | `scripts/gen-levels.mjs`                   |
+| Result screen rows for 1-3 (time, coins, flips, close calls, race place, medal)                                                                                                                                              | Existing, unchanged                                               | `ResultScene.ts`                           |
+| Asked for but **not built** in this pass: extra fog and lighting changes in 4-1, new arrow / archer-warning / shield effects in 4-2, extra laser warning in 4-4, new lighting or ember effects in 3-4, a new heartbeat sound | **Missing**. The existing versions of these effects are untouched | n/a                                        |
+
+## Level 5: The Final Memory
+
+| Feature                                                                                                                            | Status                                                                                                                             | Where                                           |
+| :--------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------- |
+| Archive look: deep blue / violet theme, glowing circuit tiles, towers, pillars, arch, data motes, 2.5D pass                        | Tested (play screenshots)                                                                                                          | `theme.ts`, `DepthFx.ts`, `gameArt.ts`          |
+| 5-1 Memory Gate: entrance arch, fragments showing 1-3 / 1-4 pictures, five collectible fragments                                   | Tested (bot: 3 of 5 collected on a normal run; the other two need a deliberate flip or detour and were not individually collected) | `Archive.ts` (`MemoryFragment`)                 |
+| 5-1 Memory windows replay the latest recorded run of 1-3 and 1-4, or say "no run recorded here"                                    | Tested for the empty state (play screenshot); replay path shares `GhostActor` with the tested finale, Completed                    | `Archive.ts` (`spawnMemoryWindow`)              |
+| 5-1 Platforms that fade after you land                                                                                             | Tested (bot)                                                                                                                       | `Archive.ts` (`FadePlatform`)                   |
+| 5-1 STATIC: "These memories... I know them."                                                                                       | Completed                                                                                                                          | `scripts/gen-levels.mjs`                        |
+| 5-2 The Last Observer: "You finally made it." / "I have watched every race." / "You keep coming back, but you never remember why." | Tested (e2e)                                                                                                                       | `scripts/gen-levels.mjs`                        |
+| 5-3 Core 1: moving platform + jump, blue glow                                                                                      | Tested (bot)                                                                                                                       | `Archive.ts` (`MemoryCore`)                     |
+| 5-3 Core 2: beams (slide) and firewalls (flip), with a labelled scripted guide trace                                               | Tested (bot; firewall timing window measured and widened)                                                                          | `Archive.ts` (`Beam`, `Firewall`, `GuideTrace`) |
+| 5-3 Core 3: signal platforms that take turns, with a lamp                                                                          | Tested (bot + unit: there is always a solid platform)                                                                              | `Archive.ts`, `src/systems/signal.ts`           |
+| Core HUD pips; cores survive a lost life                                                                                           | Tested (play)                                                                                                                      | `HudScene.ts`, `RunStats.ts`                    |
+| Gate: sealed without all cores ("SEALED n / 3"), opens with all three, Observer's lines change                                     | Tested (e2e + bot)                                                                                                                 | `Archive.ts` (`ArchiveGate`)                    |
+| 5-4 Final cinematic: letterbox, real recorded ghosts, the four required lines, final card                                          | Tested (bot + screenshot)                                                                                                          | `GameScene.playFinale()`                        |
+| Cinematic is short (about 16 s) and skippable with `E` / `Enter` / `Space`                                                         | Tested (e2e skip; bot full length)                                                                                                 | `GameScene.interact()`                          |
+| Final results: time, coins, flips, parries, deaths, Memory Cores, levels completed, medal                                          | Tested (e2e + screenshot)                                                                                                          | `ResultScene.ts`                                |
+| Return to title; title stays corrupted; menu still works                                                                           | Tested (e2e)                                                                                                                       | `BootScene.ts`                                  |
+| Extra corrupted-title line after hearing the truth                                                                                 | Completed (not individually seen)                                                                                                  | `BootScene.ts`                                  |
+| Level Select fits five cards                                                                                                       | Tested (play screenshot)                                                                                                           | `LevelSelectScene.ts`                           |
+| Archive music loop; core, all-cores, gate, dialogue and platform sounds                                                            | Completed (not heard)                                                                                                              | `Audio.ts`                                      |
+
+## AI integration
+
+| Feature                                                                                         | Status                                                                                          | Where                                           |
+| :---------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------- | :---------------------------------------------- |
+| Reuses the starter client (`askJson`), which is unchanged                                       | Tested (unit)                                                                                   | `src/ai/client.ts`, `src/ai/companion.ts`       |
+| Off by default; zero requests unless switched on (`VITE_AI_BASE_URL`, or `I` on title / pause)  | Tested (unit + e2e)                                                                             | `companion.ts`, `BootScene.ts`, `PauseScene.ts` |
+| Feature 1: dynamic Observer lines from the story context                                        | Tested with the stand-in server (lines shown with the AI tag). **Not tested with a real model** | `companion.prepareLines` / `extraLines`         |
+| Feature 2: adaptive hints after repeated failures at the same obstacle                          | Tested (e2e for the scripted hint; stand-in for the reworded hint)                              | `src/ai/hints.ts`, `GameScene.noteFailure()`    |
+| Feature 3: story memory as a small structured object, gameplay facts only                       | Tested (unit; payload inspected in the stand-in run)                                            | `src/ai/storyMemory.ts`                         |
+| Never blocks gameplay: background prefetch, game loop reads a cache                             | Tested (stand-in with a 20 s delay: 62 fps, fallback shown)                                     | `companion.ts`                                  |
+| Time budget (7 s), circuit breaker (2 failures or 2 junk replies → 45 s quiet), max 2 in flight | Tested (unit)                                                                                   | `companion.ts`                                  |
+| Reply validation: shape, length, markup, URLs, emoji, brackets, banned phrases, no repeats      | Tested (unit + stand-in "garbage" mode)                                                         | `companion.cleanLine` / `usableLines`           |
+| Deterministic offline fallback (templated reaction lines, scripted hints)                       | Tested (unit + e2e + stand-in: bad JSON, wrong shape, HTTP 500, server down)                    | `companion.ts`, `hints.ts`                      |
+| Cache, persisted between visits; no line said twice                                             | Tested (unit)                                                                                   | `companion.ts`                                  |
+| Key never in the bundle: `AI_API_KEY` is added by the Vite proxy on the server side             | Tested (stand-in: the proxy sent the header, the browser did not)                               | `vite.config.ts`, `.env.example`                |
+| No personal data in requests                                                                    | Tested (unit asserts the payload; payload inspected)                                            | `storyMemory.ts`                                |
+| Honest status in the pause menu (off / waiting / live / no answer)                              | Tested (play screenshots)                                                                       | `PauseScene.ts`                                 |
+| A real language model writing the lines                                                         | **Not tested.** No gateway or key was available                                                 | n/a                                             |
+
+## 2.5D depth pass (all new levels)
+
+The game is still 2D to play. This pass only changes how it is drawn; no collision changed. It is on for 1-3, 1-4 and 1-5 (`"depth": true`) and off for the starter levels.
 
 | Feature                                                                                                                          | Status                                                                                            | Where                                                          |
 | :------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------ | :------------------------------------------------------------- |
@@ -129,8 +204,10 @@ The game is still 2D to play. This pass only changes how it is drawn; no collisi
 
 ## Things a human should still check
 
-1. **Sound.** Play both levels once with speakers on (music moods, howl, heartbeat, wind, engine).
-2. **Feel.** Chase and parry timing were tuned by script, not by hand.
-3. **Video.** Record the 2 to 5 minute demo (plan in the README).
-4. **Phones.** New moves are keyboard only.
-5. **Darkness.** Level 4 is deliberately dark outside the light pools. Check it is still readable on your screen.
+1. **Sound.** Play the new levels once with speakers on (music moods, howl, heartbeat, wind, engine, and the new archive music, core, gate and dialogue sounds).
+2. **A real model.** If you have a gateway, switch the companion on (`I`) and read a few Observer lines and hints. Only a stand-in server was used while building.
+3. **Level 5 by hand.** It was beaten by a keyboard-driving script, not by a person. Check the three core challenges feel fair to you.
+4. **Feel.** Chase and parry timing were tuned by script, not by hand.
+5. **Video.** Record the 2 to 5 minute demo (plan in the README).
+6. **Phones.** New moves are keyboard only.
+7. **Darkness.** Level 4 is deliberately dark outside the light pools. Check it is still readable on your screen.

@@ -60,9 +60,14 @@ export interface LevelDef {
   depth?: boolean;
   /** Base snowfall on screen, 0..1. */
   snow?: number;
+  /**
+   * The last level of the story: its `trigger.finale` plays the closing
+   * cinematic and the result screen becomes the final results.
+   */
+  finale?: boolean;
 }
 
-export type ThemeName = 'meadow' | 'cave' | 'dusk' | 'pines' | 'canyon';
+export type ThemeName = 'meadow' | 'cave' | 'dusk' | 'pines' | 'canyon' | 'archive';
 
 /**
  * One point on a level's emotional curve. `x` is in tiles. Colours are plain
@@ -77,7 +82,7 @@ export interface MoodStop {
   tintAlpha: number;
   /** 0 = cheerful, 1 = deeply wrong. Drives snowmen, glitches, colour drain. */
   unease: number;
-  music: 'happy' | 'golden' | 'sunset' | 'tense' | 'eerie';
+  music: 'happy' | 'golden' | 'sunset' | 'tense' | 'eerie' | 'archive';
   /** Zone title shown once when the player enters it. */
   label?: string;
 }
@@ -109,7 +114,26 @@ export interface GameEvents {
   toast: { text: string };
   'tuning:changed': { key: string; value: number };
   /** Static talking over the radio. `unease` 0..1 colours the line. */
-  radio: { text: string; unease: number };
+  radio: { text: string; unease: number; ai?: boolean };
+  /** A character speaking in the dialogue panel (the Last Observer). */
+  dialogue: {
+    name: string;
+    text: string;
+    /** True only when this exact line came back from the language model. */
+    ai: boolean;
+    /** More lines follow: the panel shows the "continue" prompt. */
+    more: boolean;
+    tone: 'friendly' | 'ghost' | 'truth';
+    /** Bark: nobody has to press anything; the panel closes by itself. */
+    auto?: boolean;
+  };
+  'dialogue:close': Record<string, never>;
+  /** The interaction key, or a tap on the dialogue panel. */
+  interact: Record<string, never>;
+  /** Memory Cores collected in the current level. */
+  'cores:changed': { count: number; total: number };
+  /** Cinematic bars + the skip prompt, and the closing story card. */
+  cinema: { on: boolean; card?: string };
   'power:changed': {
     ride: 'cycle' | 'skate' | 'plane' | null;
     rideFraction: number;
@@ -141,4 +165,6 @@ export interface RunResult {
   lives: number;
   /** Detailed statistics for the Frozen Signal levels. */
   stats?: import('@/systems/RunStats').RunStatsSnapshot;
+  /** Story levels finished so far (level numbers), for the final results. */
+  completedLevels?: number[];
 }

@@ -100,6 +100,9 @@ export class LevelManager {
   private tileTextures(): { top: string; fill: string } {
     if (this.def.theme === 'pines') return { top: ART.tileSnowTop, fill: ART.tileSnowDirt };
     if (this.def.theme === 'canyon') return { top: ART.tileRockTop, fill: ART.tileRockDirt };
+    if (this.def.theme === 'archive') {
+      return { top: ART.tileArchiveTop, fill: ART.tileArchiveFill };
+    }
     return { top: TEX.tileGrass, fill: TEX.tileDirt };
   }
 

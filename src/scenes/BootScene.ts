@@ -1,4 +1,7 @@
 import Phaser from 'phaser';
+import { companion } from '@/ai/companion';
+import { hintTracker } from '@/ai/hints';
+import { storyMemory } from '@/ai/storyMemory';
 import { GAME, SCENES } from '@/config/game';
 import { loadTuningOverrides } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
@@ -210,6 +213,30 @@ export class TitleScene extends Phaser.Scene {
 
     if (corrupted) this.corrupt(logo, red, cyan, hero);
 
+    // The AI story companion is optional and off unless an endpoint is set.
+    const aiText = this.add
+      .text(GAME.WIDTH - 12, 12, '', {
+        fontFamily: GAME.MONO,
+        fontSize: '11px',
+        color: corrupted ? '#c9d6e8' : '#1b2430',
+        backgroundColor: corrupted ? '#0b122088' : '#ffffffaa',
+        padding: { x: 6, y: 3 },
+      })
+      .setOrigin(1, 0);
+    const showAi = (): void => {
+      aiText.setText(
+        companion.enabled
+          ? 'I   AI story companion: ON  (falls back to scripted lines)'
+          : 'I   AI story companion: OFF  (scripted lines, fully offline)',
+      );
+    };
+    showAi();
+    this.input.keyboard?.on('keydown-I', () => {
+      companion.setEnabled(!companion.enabled);
+      audio.sfx('select');
+      showAi();
+    });
+
     audio.setMusic(corrupted ? 'eerie' : 'happy', 800);
 
     this.input.keyboard?.on('keydown-ENTER', () => this.play());
@@ -272,6 +299,8 @@ export class TitleScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     const lines = [
+      // After the final memory, Static knows exactly what this screen is.
+      ...(storyMemory.has('heard_truth') ? ['STATIC: "I remember now. Every time."'] : []),
       'STATIC: "Again?"',
       'STATIC: "I remember this place."',
       'STATIC: "You always press ENTER."',
@@ -324,6 +353,9 @@ export class TitleScene extends Phaser.Scene {
     save.reset();
     progress.reset();
     ghosts.reset();
+    storyMemory.reset();
+    hintTracker.reset();
+    companion.clear();
     this.scene.restart();
   }
 }

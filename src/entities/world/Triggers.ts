@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { DEPTH } from '@/config/game';
+import { DEPTH, GAME } from '@/config/game';
 import { bus } from '@/core/EventBus';
 import { ART } from '@/core/gameArt';
 import { Coin } from '@/entities/Coin';
+import { storyMemory } from '@/ai/storyMemory';
 import { audio } from '@/systems/Audio';
 import { textCells } from '@/systems/rules';
 import { runStats } from '@/systems/RunStats';
@@ -127,6 +128,7 @@ export class SnowCurtain extends Phaser.GameObjects.Rectangle implements Touchab
   onPlayer(scene: GameScene): void {
     if (this.found) return;
     runStats.seen.add(this.seenKey);
+    storyMemory.mark('found_secret');
     this.reveal(true);
     audio.sfx('reveal');
     scene.fx.sparkle(this.x, this.y, 0xffffff, 14);
@@ -177,6 +179,35 @@ export function spawnSkyText(
     first ??= coin;
   }
   scene.skyWord = text.toUpperCase();
+
+  // The word itself hangs faintly behind the coins, and burns brighter with
+  // every one collected: by the end of the flight it cannot be missed.
+  if (cells.length > 0) {
+    const xs = cells.map((cell) => cell.cx);
+    const ys = cells.map((cell) => cell.cy);
+    const left = x + Math.min(...xs) * spacing;
+    const right = x + Math.max(...xs) * spacing;
+    const top = y + Math.min(...ys) * spacing;
+    const bottom = y + Math.max(...ys) * spacing;
+    const echo = scene.add
+      .text((left + right) / 2, (top + bottom) / 2, text.toUpperCase(), {
+        fontFamily: GAME.MONO,
+        fontSize: `${Math.round((bottom - top) * 1.45)}px`,
+        fontStyle: 'bold',
+        color: '#c7a6ff',
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.items - 2)
+      .setAlpha(0.05)
+      .setBlendMode('ADD');
+    echo.setScale(Math.min(1.6, (right - left + spacing) / Math.max(1, echo.width)), 1);
+    scene.tickers.push(() => {
+      if (!echo.active) return;
+      const got = runStats.skyTotal > 0 ? runStats.skyCoins / runStats.skyTotal : 0;
+      const pulse = 0.85 + 0.15 * Math.sin(scene.time.now / 300);
+      echo.setAlpha((0.05 + 0.4 * got) * pulse);
+    });
+  }
   return first ?? scene.add.zone(x, y, 1, 1);
 }
 

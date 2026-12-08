@@ -3,6 +3,7 @@ import { DEPTH } from '@/config/game';
 import { ART } from '@/core/gameArt';
 import { audio } from '@/systems/Audio';
 import { ensureAnim, tileFloor } from '@/entities/world/util';
+import type { FailCause } from '@/ai/hints';
 import type { Light } from '@/systems/DepthFx';
 import type { GameScene } from '@/scenes/GameScene';
 
@@ -12,6 +13,8 @@ import type { GameScene } from '@/scenes/GameScene';
  */
 export interface Danger {
   harmful(): boolean;
+  /** What this is, for the adaptive hints. */
+  readonly cause?: FailCause;
 }
 
 /* ------------------------------------------------------------------ fire */
@@ -19,6 +22,7 @@ export interface Danger {
 /** A campfire. Flip through the flames, or jump clean over. */
 export class Fire extends Phaser.Physics.Arcade.Sprite implements Danger {
   declare body: Phaser.Physics.Arcade.Body;
+  readonly cause: FailCause = 'fire';
 
   constructor(scene: GameScene, x: number, y: number) {
     super(scene, x, y, ART.fire, 0);
@@ -104,6 +108,7 @@ export class Log extends Phaser.Physics.Arcade.Image {
 /** A low snowy bough at chest height. Slide under it or hop over it. */
 export class Branch extends Phaser.Physics.Arcade.Image implements Danger {
   declare body: Phaser.Physics.Arcade.Body;
+  readonly cause: FailCause = 'branch';
 
   constructor(scene: GameScene, x: number, y: number) {
     super(scene, x, tileFloor(y) - 25, ART.branch);
@@ -130,6 +135,7 @@ export class Branch extends Phaser.Physics.Arcade.Image implements Danger {
  */
 export class Icicle extends Phaser.Physics.Arcade.Image implements Danger {
   declare body: Phaser.Physics.Arcade.Body;
+  readonly cause: FailCause = 'icicle';
 
   private phase: 'hanging' | 'shaking' | 'falling' | 'gone' = 'hanging';
   private gs: GameScene;
@@ -201,6 +207,7 @@ export class Icicle extends Phaser.Physics.Arcade.Image implements Danger {
  */
 export class FireJet extends Phaser.Physics.Arcade.Sprite implements Danger {
   declare body: Phaser.Physics.Arcade.Body;
+  readonly cause: FailCause = 'jet';
 
   static readonly REST = 1500;
   static readonly WARN = 750;

@@ -16,6 +16,8 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   points = 100;
   /** How fast the enemy patrols, px/s. */
   speed = 60;
+  /** What this is, for the adaptive hints (see src/ai/hints.ts). */
+  cause = 'enemy';
 
   constructor(scene: Phaser.Scene, x: number, y: number, texture: string, frame = 0) {
     super(scene, x, y, texture, frame);

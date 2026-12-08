@@ -31,6 +31,7 @@ export class Boar extends Enemy {
     this.body.setOffset(5, 7);
     this.speed = 55;
     this.points = 150;
+    this.cause = 'boar';
     ensureAnim(scene, 'boar-run', ART.boar, [0, 1], 8);
     this.play('boar-run');
     scene.groups.enemies.add(this);
@@ -113,6 +114,7 @@ export class Wolf extends Enemy {
     this.body.setOffset(7, 11);
     this.speed = 70;
     this.points = 200;
+    this.cause = 'wolf';
     ensureAnim(scene, 'wolf-run', ART.wolf, [0, 1], 8);
     this.play('wolf-run');
     scene.groups.enemies.add(this);

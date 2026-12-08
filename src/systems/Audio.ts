@@ -45,9 +45,17 @@ export type SfxName =
   | 'select'
   | 'boost'
   | 'growl'
-  | 'loop';
+  | 'loop'
+  | 'core'
+  | 'coreAll'
+  | 'gateOpen'
+  | 'npcTalk'
+  | 'npcAppear'
+  | 'platformFade'
+  | 'signal'
+  | 'memory';
 export type LoopName = 'engine' | 'wind' | 'footsteps';
-export type MusicMood = 'happy' | 'golden' | 'sunset' | 'tense' | 'eerie';
+export type MusicMood = 'happy' | 'golden' | 'sunset' | 'tense' | 'eerie' | 'archive';
 
 const STORE_KEY = 'decodify.audio.v1';
 /** The same sfx may not restart more often than this (seconds). */
@@ -303,6 +311,56 @@ const SFX: Record<SfxName, (k: Kit) => unknown> = {
     k
       .n(0.9, 0.28, 0, ['bandpass', [300, 2600, 300], 1.2], 0.2, 0.4)
       .t('sawtooth', [110, 220, 110], 0.9, 0.07, 0, { attack: 0.2, hold: 0.5 }),
+  // Memory Core pickup: four quick rising sine bells (E minor 7) with a glassy shimmer tail.
+  core: (k) =>
+    k
+      .s('sine', [1319, 1568, 1976, 2637], 0.06, 0.3, 0.13)
+      .t('triangle', 2637, 0.42, 0.05, 0.18)
+      .t('sine', 3951, 0.4, 0.04, 0.2, { vib: [9, 20] })
+      .n(0.25, 0.04, 0.18, ['highpass', 7000], 0.03),
+  // All cores: two-octave G major arpeggio landing on a held bright chord.
+  coreAll: (k) =>
+    k
+      .s('sine', [784, 988, 1175, 1568, 1976], 0.07, 0.3, 0.12)
+      .s('triangle', [392, 494, 587, 784], 0.07, 0.2, 0.07)
+      .t('sine', 784, 0.82, 0.06, 0.38, { hold: 0.4 })
+      .t('sine', 988, 0.82, 0.06, 0.38, { hold: 0.4 })
+      .t('sine', 1175, 0.82, 0.06, 0.38, { hold: 0.4 })
+      .t('sine', 1568, 0.82, 0.06, 0.38, { hold: 0.4 })
+      .t('triangle', 2349, 0.8, 0.03, 0.4, { hold: 0.3, vib: [7, 14] })
+      .n(0.5, 0.04, 0.38, ['highpass', 6000], 0.05),
+  // Huge door: low rumble under a slowly rising tone, then a soft release hiss.
+  gateOpen: (k) =>
+    k
+      .n(1.1, 0.32, 0, ['lowpass', [120, 260]], 0.15, 0.6)
+      .t('sine', [48, 96], 1.1, 0.22, 0, { attack: 0.2, hold: 0.6, vib: [11, 3] })
+      .t('triangle', [96, 196], 1.1, 0.07, 0, { attack: 0.3, hold: 0.6 })
+      .n(0.4, 0.12, 1.0, ['highpass', [2500, 6000]], 0.06),
+  npcTalk: (k) =>
+    k
+      .t('sine', 294, 0.06, 0.11, 0, { attack: 0.01 })
+      .t('triangle', 294, 0.06, 0.03, 0, { attack: 0.01 })
+      .t('sine', 370, 0.07, 0.11, 0.05, { attack: 0.01 })
+      .t('triangle', 370, 0.07, 0.03, 0.05, { attack: 0.01 }),
+  npcAppear: (k) =>
+    k
+      .n(0.4, 0.14, 0, ['bandpass', [600, 2800], 0.8], 0.12)
+      .t('sine', [1568, 2093], 0.35, 0.03, 0.05, { attack: 0.1 }),
+  platformFade: (k) =>
+    k
+      .s('sine', [3136, 2637, 2093], 0.07, 0.11, 0.12)
+      .s('triangle', [6272, 5274, 4186], 0.07, 0.04, 0.03)
+      .n(0.02, 0.05, 0, ['highpass', 6000]),
+  signal: (k) => k.t('sine', 1976, 0.08, 0.06),
+  // Final revelation: a D major add-9 pad whose voices enter bottom-up, swell, then fade.
+  memory: (k) =>
+    k
+      .t('sine', 147, 2.5, 0.07, 0, { attack: 0.9, hold: 0.3 })
+      .t('triangle', 294, 2.5, 0.05, 0, { attack: 0.9, hold: 0.3, detune: -7 })
+      .t('triangle', 440, 2.3, 0.05, 0.2, { attack: 0.9, hold: 0.3, detune: 7 })
+      .t('sine', 587, 2.3, 0.04, 0.2, { attack: 0.9, hold: 0.3 })
+      .t('sine', 740, 2.1, 0.04, 0.4, { attack: 0.9, hold: 0.3, vib: [4.5, 3] })
+      .t('sine', 1319, 2.1, 0.03, 0.4, { attack: 1, hold: 0.3, vib: [4.5, 5] }),
 };
 
 // ---------------------------------------------------------------------------
@@ -456,6 +514,26 @@ const SONGS: Record<MusicMood, Song> = {
     attack: 0.5,
     hold: 0.5,
     legato: 1.1,
+  },
+  // Slow D minor arpeggios (Dm, Bb, Gm, A) left ringing over two-bar bass notes; the A resolves into the loop.
+  archive: {
+    step: 30 / 80,
+    mel: parse(
+      'D4 . A4 . D5 . F5 - | E5 - . A4 . D5 . . | Bb3 . F4 . Bb4 . D5 - | C5 - . F4 . A4 . . | ' +
+        'G3 . D4 . G4 . Bb4 - | A4 - . D4 . G4 . . | A3 . E4 . A4 . C#5 - | E5 - - - . . . .',
+    ),
+    bass: parse(
+      'D3 - - - - - - - | - - - - - - . . | Bb2 - - - - - - - | - - - - - - . . | ' +
+        'G2 - - - - - - - | - - - - - - . . | A2 - - - - - - - | - - - - - - . .',
+    ),
+    melType: 'triangle',
+    bassType: 'sine',
+    melGain: 0.08,
+    bassGain: 0.1,
+    detune: 0,
+    attack: 0.04,
+    hold: 0.3,
+    legato: 1.4,
   },
 };
 

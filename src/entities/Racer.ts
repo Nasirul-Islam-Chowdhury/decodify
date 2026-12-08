@@ -123,6 +123,11 @@ export class Racer extends Player {
     return time - this.flipStart < MOVES.flipInvulnMs || this.looping;
   }
 
+  /** True from the second jump until the hero touches the ground again. */
+  get flipAirborne(): boolean {
+    return this.airJumps >= 1 && !this.body.blocked.down;
+  }
+
   /** True when a flip or slide was started at or after `since`. */
   dodgedSince(since: number): boolean {
     return this.flipStart >= since || this.slideStart >= since;

@@ -216,7 +216,7 @@ export class Chaser {
     }
 
     audio.sfx('growl', { pitch: 1.3 });
-    scene.hurtPlayer(this.x);
+    scene.hurtPlayer(this.x, this.kind === 'wolf' ? 'pack' : 'shadow');
     this.backOff();
   }
 
@@ -281,7 +281,7 @@ export class Chaser {
       duration: 700,
       onComplete: () => this.destroy(),
     });
-    scene.onChaseEnded(this);
+    scene.onChaseEnded(this, escaped);
   }
 
   destroy(): void {

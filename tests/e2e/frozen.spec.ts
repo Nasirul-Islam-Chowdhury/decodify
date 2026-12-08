@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * End-to-end checks for the Frozen Signal levels (1-3 and 1-4).
+ * End-to-end checks for the Frozen Signal levels (1-3, 1-4 and 1-5).
  *
  * Like the smoke test, these drive the real built game. Long stretches are
  * skipped by moving the hero, but every assertion is about real game state:
@@ -57,7 +57,7 @@ async function touchGoal(page: Page): Promise<void> {
   await waitForScene(page, 'Result');
 }
 
-test('level select lists four levels and U unlocks them all', async ({ page }) => {
+test('level select lists five levels and U unlocks them all', async ({ page }) => {
   const errors = collectErrors(page);
   await startLevel(page, 3);
   const info = await page.evaluate(() => {
@@ -66,7 +66,7 @@ test('level select lists four levels and U unlocks them all', async ({ page }) =
     return { level: game.scene.getScene('Game').levelDef.id, unlocked: save?.unlocked ?? [] };
   });
   expect(info.level).toBe('1-3');
-  expect(info.unlocked).toEqual(expect.arrayContaining(['1-1', '1-2', '1-3', '1-4']));
+  expect(info.unlocked).toEqual(expect.arrayContaining(['1-1', '1-2', '1-3', '1-4', '1-5']));
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
@@ -122,8 +122,51 @@ test('1-3: a stored lifebuoy rescues a fall without costing a life', async ({ pa
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('1-3 -> results with a medal -> 1-4 -> ending -> title -> menu', async ({ page }) => {
+/** Wait until the Game scene is running level `id`. */
+async function waitForLevel(page: Page, id: string): Promise<void> {
+  await page.waitForFunction(
+    (levelId) => {
+      const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+      return game.scene.isActive('Game') && game.scene.getScene('Game')?.levelDef?.id === levelId;
+    },
+    id,
+    { timeout: 8000 },
+  );
+  await page.waitForTimeout(600);
+}
+
+/** Put the hero on the ground at tile column `tx`. */
+async function standAt(page: Page, tx: number): Promise<void> {
+  await page.evaluate((x) => {
+    const scene = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game');
+    scene.player.body.reset(x * 32 + 16, 13 * 32 + 16);
+  }, tx);
+  await page.waitForTimeout(500);
+}
+
+/** Touch each Memory Core in turn (the hero is moved onto it). */
+async function collectCores(page: Page): Promise<number> {
+  for (let id = 1; id <= 3; id++) {
+    await page.evaluate((coreId) => {
+      const scene = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game');
+      const core = scene.groups.triggers
+        .getChildren()
+        .find((object: any) => object.coreId === coreId && object.active);
+      scene.player.body.reset(core.x, core.y);
+    }, id);
+    await page.waitForTimeout(350);
+  }
+  return page.evaluate(
+    () => (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game').stats.cores.size,
+  );
+}
+
+test('1-3 -> 1-4 -> 1-5 -> finale -> final results -> title -> menu', async ({ page }) => {
   const errors = collectErrors(page);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/llm/')) requests.push(request.url());
+  });
   await startLevel(page, 3);
 
   await touchGoal(page);
@@ -137,28 +180,71 @@ test('1-3 -> results with a medal -> 1-4 -> ending -> title -> menu', async ({ p
 
   // Enter starts the next level: The Hollow Canyon.
   await page.keyboard.press('Enter');
-  await page.waitForFunction(
-    () => {
-      const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
-      return game.scene.isActive('Game') && game.scene.getScene('Game')?.levelDef?.id === '1-4';
-    },
-    null,
-    { timeout: 8000 },
-  );
-  await page.waitForTimeout(600);
+  await waitForLevel(page, '1-4');
 
   await touchGoal(page);
-  const last = await page.evaluate(() => {
+  const canyon = await page.evaluate(() => {
     const result = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Result').result;
     const progress = JSON.parse(localStorage.getItem('decodify.progress.v1') ?? 'null');
     return { result, progress };
   });
-  expect(last.result.outcome).toBe('complete');
-  expect(last.result.levelId).toBe('1-4');
-  expect(last.progress?.endingSeen).toBe(true);
-  expect(last.progress?.medals?.['1-4']).toBeTruthy();
+  expect(canyon.result.outcome).toBe('complete');
+  expect(canyon.result.levelId).toBe('1-4');
+  expect(canyon.progress?.endingSeen).toBe(true);
+  expect(canyon.progress?.medals?.['1-4']).toBeTruthy();
 
-  // After the ending, Enter returns to the (now corrupted) title...
+  // The canyon's ending now leads on: Enter starts The Final Memory.
+  await page.keyboard.press('Enter');
+  await waitForLevel(page, '1-5');
+
+  // The gate is sealed until all three Memory Cores are carried.
+  await standAt(page, 205);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('ArrowRight');
+  const blocked = await page.evaluate(() => {
+    const scene = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game');
+    return { x: scene.player.x / 32, cores: scene.stats.cores.size };
+  });
+  expect(blocked.cores).toBe(0);
+  expect(blocked.x).toBeLessThan(208.5);
+
+  expect(await collectCores(page)).toBe(3);
+
+  // With the cores the gate opens and the hero can walk through.
+  await standAt(page, 205);
+  await page.waitForTimeout(1800);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(1800);
+  await page.keyboard.up('ArrowRight');
+  const through = await page.evaluate(
+    () => (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game').player.x / 32,
+  );
+  expect(through).toBeGreaterThan(209.5);
+
+  // The final cinematic starts at the chamber and can be skipped.
+  await standAt(page, 228);
+  await page.waitForFunction(
+    () => Boolean((window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game').cutscene),
+    null,
+    { timeout: 5000 },
+  );
+  await page.waitForTimeout(700);
+  await page.keyboard.press('e');
+  await waitForScene(page, 'Result');
+
+  const last = await page.evaluate(() => {
+    const result = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Result').result;
+    const story = JSON.parse(localStorage.getItem('decodify.story.v1') ?? 'null');
+    return { result, story };
+  });
+  expect(last.result.outcome).toBe('complete');
+  expect(last.result.levelId).toBe('1-5');
+  expect(last.result.stats.cores).toBe(3);
+  expect(last.result.completedLevels).toEqual(expect.arrayContaining([3, 4, 5]));
+  expect(last.story?.completed).toEqual(expect.arrayContaining([3, 4, 5]));
+
+  // After the finale, Enter returns to the (still corrupted) title...
   await page.keyboard.press('Enter');
   await waitForScene(page, 'Title');
   await page.waitForTimeout(2600); // let one logo glitch play
@@ -166,6 +252,83 @@ test('1-3 -> results with a medal -> 1-4 -> ending -> title -> menu', async ({ p
   await page.keyboard.press('Enter');
   await waitForScene(page, 'LevelSelect');
 
+  // The AI companion is off by default: the whole run made no model requests.
+  expect(requests).toEqual([]);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('The Last Observer talks with E, works offline, and remembers the meeting', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await startLevel(page, 5);
+
+  const dialogue = () =>
+    page.evaluate(() => {
+      const hud = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Hud');
+      return hud.dialogue.state as { visible: boolean; name: string; text: string; ai: boolean };
+    });
+
+  // Walking up to him starts the conversation on its own.
+  await standAt(page, 82);
+  await page.waitForTimeout(1600);
+  const greeting = await dialogue();
+  expect(greeting.visible).toBe(true);
+  expect(greeting.name).toBe('THE LAST OBSERVER');
+  expect(greeting.text).toContain('You finally made it.');
+  expect(greeting.ai).toBe(false);
+
+  // E walks through the scripted lines in order.
+  const heard: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('e');
+    await page.waitForTimeout(1900);
+    heard.push((await dialogue()).text);
+  }
+  expect(heard[0]).toContain('I have watched every race.');
+  expect(heard[1]).toContain('You keep coming back, but you never remember why.');
+
+  // Press on until he has nothing more to say; the panel closes.
+  for (let i = 0; i < 6 && (await dialogue()).visible; i++) {
+    await page.keyboard.press('e');
+    await page.waitForTimeout(700);
+  }
+  expect((await dialogue()).visible).toBe(false);
+
+  const story = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('decodify.story.v1') ?? 'null'),
+  );
+  expect(story?.events).toContain('met_observer_archive');
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('repeated failures at the same hazard bring an adaptive hint', async ({ page }) => {
+  const errors = collectErrors(page);
+  await startLevel(page, 5);
+
+  // Fall into the first pit twice (columns 31-34).
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => {
+      const scene = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game');
+      scene.player.body.reset(32.5 * 32, 16 * 32);
+    });
+    await page.waitForFunction(
+      (count) =>
+        (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Game')?.stats?.deaths >=
+        count,
+      i + 1,
+      { timeout: 6000 },
+    );
+    await page.waitForTimeout(2600);
+  }
+  await page.waitForFunction(
+    () => {
+      const hud = (window as { __DECODIFY__?: any }).__DECODIFY__.scene.getScene('Hud');
+      return String(hud?.radioText?.text ?? '').includes('second jump');
+    },
+    null,
+    { timeout: 8000 },
+  );
   expect(errors, errors.join('\n')).toEqual([]);
 });
 

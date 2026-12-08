@@ -60,6 +60,22 @@ export const ART = {
   medalSilver: 'medal-silver',
   medalBronze: 'medal-bronze',
   vignette: 'vignette',
+  observer: 'observer',
+  observerFace: 'observer-face',
+  memoryCore: 'memory-core',
+  iconCore: 'icon-core',
+  tileArchiveTop: 'tile-archive-top',
+  tileArchiveFill: 'tile-archive-fill',
+  archiveGate: 'archive-gate',
+  fadePlatform: 'fade-platform',
+  signalPlatform: 'signal-platform',
+  signalLamp: 'signal-lamp',
+  fragment: 'memory-fragment',
+  beam: 'energy-beam',
+  firewall: 'firewall',
+  memoryArch: 'memory-arch',
+  pillar: 'archive-pillar',
+  dataMote: 'data-mote',
 } as const;
 
 type Ctx = CanvasRenderingContext2D;
@@ -195,6 +211,27 @@ function line(
     const x = Math.round(x0 + ((x1 - x0) * i) / steps);
     const y = Math.round(y0 + ((y1 - y0) * i) / steps);
     ctx.fillRect(x, y, t, t);
+  }
+}
+
+/** Hard-edged filled polygon, sampled at pixel centres (even-odd rule). */
+function poly(ctx: Ctx, color: string, points: readonly (readonly [number, number])[]): void {
+  const ys = points.map(([, y]) => y);
+  ctx.fillStyle = color;
+  for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++) {
+    const cy = y + 0.5;
+    const xs: number[] = [];
+    points.forEach(([ax, ay], i) => {
+      const [bx, by] = points[(i + 1) % points.length] ?? [ax, ay];
+      if (ay <= cy === by <= cy) return;
+      xs.push(ax + ((cy - ay) / (by - ay)) * (bx - ax));
+    });
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const x0 = Math.round(xs[i] ?? 0);
+      const x1 = Math.round(xs[i + 1] ?? 0);
+      if (x1 > x0) ctx.fillRect(x0, y, x1 - x0, 1);
+    }
   }
 }
 
@@ -1153,6 +1190,739 @@ function drawVignette(ctx: Ctx): void {
   ctx.restore();
 }
 
+/* ------------------------------------------------------- the last observer */
+
+const PARKA = '#1f6f78';
+const PARKA_DARK = '#154d57';
+const PARKA_LIGHT = '#36989f';
+const FUR = '#f4e8cc';
+const FUR_SHADE = '#cdb98f';
+const SCARF = '#ee5a2a';
+const SCARF_DARK = '#b83a18';
+const SKIN = '#f3cba8';
+const SKIN_SHADE = '#d9a580';
+const BEARD = '#c2c8d0';
+const BEARD_DARK = '#8b929e';
+const GOGGLE = '#2a2e3a';
+const AMBER = '#ffab1f';
+const AMBER_LIGHT = '#ffe08a';
+const TROUSER = '#2c3346';
+const TROUSER_DARK = '#1f2433';
+const PACK = '#8a5a30';
+const MITTEN = '#7a4c26';
+
+/** 16×16 head: hood, fur ruff, goggles pushed up on the forehead, grey beard. */
+const OBSERVER_HEAD = [
+  '.....tttttt.....',
+  '...ttttlllttt...',
+  '..tttttttllltt..',
+  '.dttttggggggggg.',
+  '.dttgggaaAgaaAg.',
+  '.dttttgaaagaaag.',
+  'ddtttfggggggggg.',
+  'ddttffsssssssss.',
+  'ddttffsssssswks.',
+  'ddttffsssssswkss',
+  'ddttffbbsssssss.',
+  'ddttffbbbbbbbbb.',
+  '.dttffBbbbbbbbb.',
+  '.dtttffBbbbbbb..',
+  '..dtttfffBBBB...',
+  '...ddttffffff...',
+];
+
+const OBSERVER_PALETTE: Record<string, string> = {
+  t: PARKA,
+  d: PARKA_DARK,
+  l: PARKA_LIGHT,
+  f: FUR,
+  s: SKIN,
+  g: GOGGLE,
+  a: AMBER,
+  A: AMBER_LIGHT,
+  b: BEARD,
+  B: BEARD_DARK,
+  w: '#ffffff',
+  k: INK,
+};
+
+interface ObserverPose {
+  /** The whole upper body sits this many pixels lower. */
+  bob: number;
+  /** Near / far leg: x of the boot and how far it is lifted off the ground. */
+  near: readonly [number, number];
+  far: readonly [number, number];
+  /** Top-left corner of the near / far mitten. */
+  nearHand: readonly [number, number];
+  farHand: readonly [number, number];
+  /** Tip of the scarf tail (not moved by `bob`). */
+  tail: readonly [number, number];
+  mouth?: boolean;
+  wide?: boolean;
+}
+
+const OBSERVER_POSES: readonly ObserverPose[] = [
+  // 0-1 idle
+  { bob: 0, near: [11, 0], far: [16, 0], nearHand: [13, 29], farHand: [17, 28], tail: [3, 30] },
+  { bob: 1, near: [11, 0], far: [16, 0], nearHand: [13, 29], farHand: [17, 28], tail: [2, 30] },
+  // 2-5 walk: contact, passing, contact, passing
+  { bob: 1, near: [17, 0], far: [7, 1], nearHand: [9, 27], farHand: [20, 26], tail: [1, 28] },
+  { bob: 0, near: [12, 0], far: [15, 4], nearHand: [12, 29], farHand: [17, 28], tail: [2, 29] },
+  { bob: 1, near: [7, 1], far: [17, 0], nearHand: [17, 26], farHand: [10, 27], tail: [1, 28] },
+  { bob: 0, near: [14, 4], far: [12, 0], nearHand: [14, 29], farHand: [17, 28], tail: [2, 29] },
+  // 6-7 talking
+  { bob: 0, near: [11, 0], far: [16, 0], nearHand: [19, 23], farHand: [17, 28], tail: [3, 30] },
+  {
+    bob: 0,
+    near: [11, 0],
+    far: [16, 0],
+    nearHand: [19, 22],
+    farHand: [17, 28],
+    tail: [3, 30],
+    mouth: true,
+  },
+  // 8 surprised
+  {
+    bob: -1,
+    near: [10, 0],
+    far: [17, 0],
+    nearHand: [5, 25],
+    farHand: [23, 23],
+    tail: [1, 27],
+    mouth: true,
+    wide: true,
+  },
+];
+
+function drawObserver(ctx: Ctx, f: number): void {
+  const pose = OBSERVER_POSES[f] ?? OBSERVER_POSES[0];
+  if (!pose) return;
+  const b = pose.bob;
+  const leg = (
+    cloth: string,
+    boot: string,
+    hip: number,
+    [foot, lift]: readonly [number, number],
+  ) => {
+    line(ctx, cloth, hip, 33 + b, foot, 39 - lift, 4);
+    px(ctx, boot, foot, 42 - lift, 5, 6);
+    px(ctx, boot, foot + 5, 45 - lift, 2, 3);
+    px(ctx, WOOD_DARK, foot, 47 - lift, 7, 1);
+  };
+  const arm = (sleeve: string, shoulder: number, [x, y]: readonly [number, number]) => {
+    line(ctx, PARKA_DARK, shoulder - 1, 21 + b, x - 1, y + b, 3);
+    line(ctx, sleeve, shoulder, 21 + b, x, y + b, 3);
+    px(ctx, MITTEN, x, y + b, 3, 3);
+  };
+  // far side first: arm, leg
+  arm(PARKA, 17, pose.farHand);
+  leg(TROUSER_DARK, WOOD_DARK, 15, pose.far);
+  // small backpack
+  px(ctx, PACK, 7, 22 + b, 3, 9);
+  px(ctx, WOOD_LIGHT, 7, 22 + b, 3, 1);
+  px(ctx, WOOD_DARK, 7, 28 + b, 3, 3);
+  // scarf: knot at the nape, long thin tail hanging down behind the pack
+  const [tailX, tailY] = pose.tail;
+  px(ctx, SCARF, 6, 19 + b, 4, 3);
+  line(ctx, SCARF, 4, 21 + b, tailX, tailY, 3);
+  px(ctx, SCARF_DARK, 9, 19 + b, 1, 3);
+  px(ctx, SCARF_DARK, tailX, tailY, 3, 1);
+  px(ctx, SCARF, tailX, tailY + 3, 1, 1);
+  px(ctx, SCARF, tailX + 2, tailY + 3, 1, 1);
+  leg(TROUSER, WOOD, 12, pose.near);
+  // parka with a fur hem
+  px(ctx, PARKA, 10, 19 + b, 12, 15);
+  px(ctx, PARKA_DARK, 10, 19 + b, 2, 15);
+  px(ctx, PARKA_DARK, 17, 27 + b, 4, 1);
+  px(ctx, FUR, 10, 32 + b, 12, 2);
+  px(ctx, FUR_SHADE, 10, 33 + b, 12, 1);
+  // head, then the scarf wrapped under the beard
+  bitmap(ctx, OBSERVER_HEAD, OBSERVER_PALETTE, 8, 2 + b);
+  if (pose.wide) {
+    px(ctx, '#ffffff', 19, 9 + b, 3, 3);
+    px(ctx, INK, 21, 10 + b, 1, 1);
+  }
+  px(ctx, pose.mouth ? '#4a1c22' : BEARD_DARK, 19, 14 + b, 3, pose.mouth ? 2 : 1);
+  px(ctx, SCARF, 10, 17 + b, 12, 3);
+  px(ctx, SCARF_DARK, 10, 19 + b, 12, 1);
+  px(ctx, SCARF_DARK, 14, 17 + b, 1, 2);
+  px(ctx, SCARF_DARK, 18, 17 + b, 1, 2);
+  arm(PARKA_LIGHT, 13, pose.nearHand);
+}
+
+function drawObserverFace(ctx: Ctx): void {
+  // shoulders + backpack straps
+  px(ctx, PARKA, 8, 38, 32, 3);
+  px(ctx, PARKA, 4, 41, 40, 7);
+  px(ctx, PARKA_DARK, 4, 41, 5, 7);
+  px(ctx, PARKA_LIGHT, 38, 42, 4, 6);
+  px(ctx, PACK, 10, 41, 3, 7);
+  px(ctx, PACK, 36, 41, 3, 7);
+  // hood
+  disc(ctx, PARKA_DARK, 23, 20, 18);
+  disc(ctx, PARKA, 24.5, 20, 16.5);
+  px(ctx, PARKA_LIGHT, 24, 3, 8, 2);
+  // fur ruff around the face
+  disc(ctx, FUR_SHADE, 25, 23, 14);
+  disc(ctx, FUR, 25.5, 22.5, 13);
+  [
+    [13, 20],
+    [14, 27],
+    [18, 33],
+    [31, 35],
+    [36, 29],
+    [37, 20],
+  ].forEach(([x = 0, y = 0]) => px(ctx, FUR_SHADE, x, y, 2, 1));
+  // face, with a short grey beard over the jaw and a moustache
+  disc(ctx, SKIN, 26, 22, 10.5);
+  for (let y = 19; y < 34; y++) {
+    for (let x = 14; x < 38; x++) {
+      const dx = x + 0.5 - 26;
+      const dy = y + 0.5 - 22;
+      if (Math.hypot(dx, dy) > 10.5) continue;
+      if (y < 26 && Math.abs(dx) < 8) continue;
+      px(ctx, y > 30 || dx < -8 ? BEARD_DARK : BEARD, x, y);
+    }
+  }
+  px(ctx, BEARD, 22, 25, 11, 2);
+  px(ctx, '#4a1c22', 25, 28, 6, 1);
+  [
+    [20, 29],
+    [24, 30],
+    [29, 30],
+    [33, 28],
+  ].forEach(([x = 0, y = 0]) => px(ctx, BEARD_DARK, x, y, 1, 2));
+  // eyes look right, brows, nose
+  [22, 30].forEach((x) => {
+    px(ctx, BEARD_DARK, x - 1, 16, 5, 1);
+    px(ctx, '#ffffff', x, 18, 3, 3);
+    px(ctx, INK, x + 1, 18, 2, 3);
+    px(ctx, '#ffffff', x + 2, 18, 1, 1);
+  });
+  px(ctx, SKIN_SHADE, 27, 20, 1, 4);
+  px(ctx, SKIN_SHADE, 27, 24, 3, 1);
+  px(ctx, '#eeb095', 19, 22, 2, 2);
+  // goggles pushed up on the forehead
+  px(ctx, GOGGLE, 9, 8, 30, 3);
+  [14, 27].forEach((x) => {
+    px(ctx, GOGGLE, x + 1, 5, 9, 9);
+    px(ctx, GOGGLE, x, 6, 11, 7);
+    px(ctx, AMBER, x + 1, 6, 9, 7);
+    px(ctx, '#d9860f', x + 1, 11, 9, 2);
+    px(ctx, AMBER_LIGHT, x + 2, 7, 4, 2);
+    px(ctx, AMBER_LIGHT, x + 7, 9, 1, 1);
+  });
+  // scarf, knotted on his right with the tail hanging down
+  px(ctx, SCARF, 12, 34, 27, 2);
+  px(ctx, SCARF, 10, 36, 31, 4);
+  px(ctx, SCARF_DARK, 10, 39, 31, 1);
+  [17, 24, 31].forEach((x) => px(ctx, SCARF_DARK, x, 35, 1, 3));
+  px(ctx, SCARF, 13, 39, 7, 9);
+  px(ctx, SCARF_DARK, 13, 44, 7, 1);
+  px(ctx, SCARF_DARK, 19, 40, 1, 8);
+}
+
+/* ---------------------------------------------------------- memory archive */
+
+const NAVY = '#141a3a';
+const NAVY_DARK = '#0b0f26';
+const NAVY_LIGHT = '#232c5c';
+const CYAN = '#3fe0f5';
+const CYAN_DIM = '#1d7f9c';
+const CYAN_WHITE = '#d8fbff';
+const VIOLET = '#c2a6ff';
+const VIOLET_DIM = '#5a48b0';
+
+function drawMemoryCore(ctx: Ctx, f: number): void {
+  const pulse = [0, 1, 2, 1][f] ?? 0;
+  disc(ctx, 'rgba(255, 255, 255, 0.12)', 14, 14, 11 + pulse);
+  disc(ctx, 'rgba(255, 255, 255, 0.14)', 14, 14, 8.5 + pulse * 0.5);
+  // a tall octahedron: the edge between its two visible faces sweeps across as it turns
+  const split = [0.5, 0.75, 1, 0.25][f] ?? 0.5;
+  for (let y = 3; y < 25; y++) {
+    const half = Math.max(1, Math.round(8 * (1 - Math.abs(y + 0.5 - 14) / 11.5)));
+    const upper = y < 14;
+    const edge = Math.round(14 - half + split * half * 2);
+    px(ctx, upper ? '#eceff4' : '#d0d6e0', 14 - half, y, half * 2, 1);
+    px(ctx, upper ? '#c4cbd7' : '#a5aebd', edge, y, 14 + half - edge, 1);
+    px(ctx, '#ffffff', Math.min(edge, 13 + half), y, 1, 1);
+    px(ctx, '#ffffff', 14 - half, y, 1, 1);
+  }
+  px(ctx, '#f7f9fc', 6, 13, 16, 2);
+  // bright heart + two orbiting glints
+  disc(ctx, '#f7f9fc', 14, 14, 3.4 + pulse * 0.5);
+  disc(ctx, '#ffffff', 14, 14, 2 + pulse * 0.5);
+  const orbit = [
+    [3, 8],
+    [8, 2],
+    [23, 5],
+    [24, 19],
+  ][f] ?? [3, 8];
+  px(ctx, '#ffffff', orbit[0] ?? 3, orbit[1] ?? 8, 1, 1);
+  px(ctx, '#ffffff', 27 - (orbit[0] ?? 3), 27 - (orbit[1] ?? 8), 1, 1);
+}
+
+function drawIconCore(ctx: Ctx): void {
+  for (let y = 1; y < 13; y++) {
+    const half = y < 7 ? y : 13 - y;
+    px(ctx, '#ffffff', 7 - half, y, half * 2, 1);
+    px(ctx, y < 7 ? '#e3e8ef' : '#bcc4d1', 7, y, half, 1);
+  }
+  px(ctx, '#ffffff', 1, 6, 12, 1);
+  px(ctx, '#ffffff', 5, 4, 1, 2);
+}
+
+function drawDataMote(ctx: Ctx): void {
+  px(ctx, 'rgba(255, 255, 255, 0.3)', 0, 0, 6, 6);
+  px(ctx, 'rgba(255, 255, 255, 0.55)', 1, 1, 4, 4);
+  px(ctx, '#ffffff', 2, 2, 2, 2);
+}
+
+/** Glass shard outlines (pixel corners, clockwise). */
+const SHARDS: readonly (readonly (readonly [number, number])[])[] = [
+  [
+    [5, 2],
+    [24, 6],
+    [22, 25],
+    [2, 21],
+  ],
+  [
+    [7, 1],
+    [25, 7],
+    [20, 25],
+    [2, 19],
+  ],
+  [
+    [3, 6],
+    [21, 2],
+    [25, 21],
+    [7, 25],
+  ],
+];
+
+const FRAGMENT_PINE = [
+  '....gG....',
+  '...wgGG...',
+  '..wwgGGG..',
+  '...ggGG...',
+  '..wggGGG..',
+  '.wwgggGGG.',
+  '..gggGGG..',
+  '.wgggGGGG.',
+  'wwggggGGGG',
+  '....bb....',
+  '....bb....',
+];
+
+const FRAGMENT_SNOWMAN = [
+  '...kkk...',
+  '..kkkkk..',
+  '...www...',
+  '..wkwkw..',
+  '..wwwooo.',
+  '..rrrrr..',
+  '.wwwwwws.',
+  'wwwwkwwss',
+  'wwwwwwwss',
+  'wwwwkwwss',
+  '.wwwwwss.',
+  '..sssss..',
+];
+
+const FRAGMENT_WOLF = [
+  '.ff..FF....',
+  '.fff.FFF...',
+  '.fffffff...',
+  'fffffkkf...',
+  'fffffyyffff',
+  'fffffffffkk',
+  'ffffffllll.',
+  'FfffflFFF..',
+  '.FFfflll...',
+  '..FFF......',
+];
+
+const FRAGMENT_CROW = [
+  '......ccc..',
+  '.....ccwcyy',
+  '.....cccc..',
+  '..ccccccc..',
+  '.chhhhccc..',
+  'cchhhhhc...',
+  'ccc.cccc...',
+  '.....y.y...',
+];
+
+const FRAGMENT_PLANE = [
+  'rr.........m',
+  'rr....aa...m',
+  'rrr...aaa..m',
+  'rrrrrrrrrrcm',
+  'wwwwwwwwwwcm',
+  'rrrrrrrrrrcm',
+  '...wwwwwww.m',
+  '......mm...m',
+  '......kk....',
+];
+
+const FRAGMENT_SHIELD = [
+  'UUUUUUUUUU',
+  'UuuuuvvvvU',
+  'UuwuuvvvvU',
+  'UuwuuvvvvU',
+  'UuuuuvvvvU',
+  'UuuuuvvvvU',
+  'UuuuuvvvvU',
+  '.UuuuvvvU.',
+  '.UuuuvvvU.',
+  '..UuuvvU..',
+  '...UuvU...',
+  '....UU....',
+];
+
+const FRAGMENT_ART = [
+  FRAGMENT_PINE,
+  FRAGMENT_SNOWMAN,
+  FRAGMENT_WOLF,
+  FRAGMENT_CROW,
+  FRAGMENT_PLANE,
+  FRAGMENT_SHIELD,
+];
+
+const FRAGMENT_PALETTE: Record<string, string> = {
+  g: '#2f7d4f',
+  G: '#1c5236',
+  w: '#ffffff',
+  s: '#8fb0cf',
+  b: WOOD,
+  k: INK,
+  o: '#f08a24',
+  r: '#d62839',
+  f: '#8d97a6',
+  F: '#687282',
+  l: '#c5ccd6',
+  y: '#ffb627',
+  c: '#262333',
+  h: '#454160',
+  a: '#4a90c8',
+  m: METAL,
+  u: '#6db3f2',
+  v: '#2f6fb5',
+  U: '#1d3f73',
+};
+
+function drawFragment(ctx: Ctx, f: number): void {
+  const shard = SHARDS[f % SHARDS.length] ?? [];
+  poly(
+    ctx,
+    'rgba(190, 240, 255, 0.6)',
+    shard.map(([x, y]) => [x + 0.5, y + 0.5] as const),
+  );
+  shard.forEach(([x, y], i) => {
+    const [nx, ny] = shard[(i + 1) % shard.length] ?? [x, y];
+    line(ctx, '#e9fbff', x, y, nx, ny);
+  });
+  line(ctx, 'rgba(255, 255, 255, 0.75)', 6, 8, 8, 6);
+  line(ctx, 'rgba(255, 255, 255, 0.75)', 19, 21, 21, 19);
+  const art = FRAGMENT_ART[f] ?? [];
+  const w = art[0]?.length ?? 0;
+  bitmap(ctx, art, FRAGMENT_PALETTE, 14 - Math.floor(w / 2), 14 - Math.floor(art.length / 2));
+}
+
+function drawArchiveFill(ctx: Ctx): void {
+  px(ctx, NAVY, 0, 0, 32, 32);
+  // two courses of panels, offset like brickwork; every seam wraps cleanly
+  [0, 16].forEach((y, i) => {
+    px(ctx, NAVY_DARK, 0, y, 32, 1);
+    px(ctx, '#1b2350', 0, y + 1, 32, 1);
+    px(ctx, NAVY_DARK, i * 16, y, 1, 16);
+    px(ctx, '#1b2350', i * 16 + 1, y + 2, 1, 14);
+  });
+  // circuit traces: one runs off the right edge and back in on the left,
+  // another off the bottom and back in at the top
+  px(ctx, CYAN_DIM, 5, 6, 9, 1);
+  px(ctx, CYAN_DIM, 13, 6, 1, 5);
+  px(ctx, CYAN_DIM, 13, 10, 6, 1);
+  px(ctx, CYAN_DIM, 23, 12, 9, 1);
+  px(ctx, CYAN_DIM, 0, 12, 4, 1);
+  px(ctx, VIOLET_DIM, 20, 22, 9, 1);
+  px(ctx, VIOLET_DIM, 20, 22, 1, 5);
+  px(ctx, VIOLET_DIM, 8, 26, 1, 6);
+  px(ctx, VIOLET_DIM, 8, 0, 1, 5);
+  px(ctx, VIOLET_DIM, 8, 4, 4, 1);
+  // tiny lit nodes
+  px(ctx, '#9ff6ff', 4, 6, 1, 1);
+  px(ctx, '#9ff6ff', 19, 10, 1, 1);
+  px(ctx, CYAN, 22, 12, 1, 1);
+  px(ctx, VIOLET, 29, 22, 1, 1);
+  px(ctx, VIOLET, 20, 27, 1, 1);
+  px(ctx, VIOLET, 12, 4, 1, 1);
+}
+
+function drawArchiveTop(ctx: Ctx): void {
+  drawArchiveFill(ctx);
+  px(ctx, NAVY_LIGHT, 0, 3, 32, 2);
+  px(ctx, 'rgba(63, 224, 245, 0.3)', 0, 3, 32, 1);
+  px(ctx, 'rgba(63, 224, 245, 0.12)', 0, 4, 32, 2);
+  px(ctx, '#eaffff', 0, 0, 32, 1);
+  px(ctx, '#62efff', 0, 1, 32, 1);
+  px(ctx, '#1fb6d6', 0, 2, 32, 1);
+  [4, 14, 21, 29].forEach((x) => px(ctx, '#1fb6d6', x, 3, 2, 1));
+}
+
+function drawArchiveGate(ctx: Ctx): void {
+  // heavy frame, lit from the top-left
+  px(ctx, '#2a3260', 1, 1, 46, 159);
+  px(ctx, '#3d4885', 1, 1, 46, 2);
+  px(ctx, '#3d4885', 1, 1, 2, 159);
+  px(ctx, '#1c2249', 44, 3, 3, 157);
+  [12, 50, 90, 130, 154].forEach((y) => {
+    px(ctx, '#3d4885', 3, y, 1, 1);
+    px(ctx, '#3d4885', 45, y, 1, 1);
+  });
+  // two door leaves with a seam down the middle
+  px(ctx, NAVY, 6, 6, 36, 154);
+  px(ctx, CYAN_DIM, 5, 5, 38, 1);
+  px(ctx, CYAN_DIM, 5, 5, 1, 155);
+  px(ctx, CYAN_DIM, 42, 5, 1, 155);
+  [22, 60, 100, 140].forEach((y) => {
+    px(ctx, NAVY_DARK, 6, y, 36, 1);
+    px(ctx, NAVY_LIGHT, 6, y + 1, 36, 1);
+  });
+  px(ctx, NAVY_LIGHT, 22, 6, 4, 154);
+  px(ctx, NAVY_DARK, 23, 6, 2, 154);
+  [12, 150].forEach((y) => {
+    px(ctx, CYAN_DIM, 10, y, 8, 1);
+    px(ctx, CYAN_DIM, 30, y, 8, 1);
+  });
+  // three empty sockets
+  [40, 80, 120].forEach((cy) => {
+    disc(ctx, '#3d4885', 24, cy, 9);
+    disc(ctx, '#232c5c', 24, cy + 0.5, 8);
+    disc(ctx, '#05070f', 24, cy, 6);
+    px(ctx, '#161d40', 21, cy + 3, 6, 1);
+    px(ctx, CYAN_DIM, 13, cy, 2, 1);
+    px(ctx, CYAN_DIM, 33, cy, 2, 1);
+  });
+}
+
+function drawFadePlatform(ctx: Ctx): void {
+  px(ctx, 'rgba(200, 242, 252, 0.75)', 0, 3, 96, 13);
+  px(ctx, 'rgba(150, 214, 236, 0.75)', 0, 16, 96, 4);
+  px(ctx, '#ffffff', 0, 0, 96, 2);
+  px(ctx, '#c6f7ff', 0, 2, 96, 1);
+  px(ctx, 'rgba(255, 255, 255, 0.9)', 0, 3, 1, 17);
+  px(ctx, 'rgba(255, 255, 255, 0.9)', 95, 3, 1, 17);
+  // glints running diagonally through the glass
+  [12, 18, 46, 70, 76].forEach((x) => line(ctx, 'rgba(255, 255, 255, 0.6)', x, 14, x + 9, 5));
+  [0, 95].forEach((x) => {
+    ctx.clearRect(x, 0, 1, 1);
+    ctx.clearRect(x, 19, 1, 1);
+  });
+}
+
+function drawSignalPlatform(ctx: Ctx, f: number): void {
+  if (f === 0) {
+    // "off": just a dotted ghost of where the slab will be
+    px(ctx, 'rgba(255, 255, 255, 0.07)', 1, 1, 62, 14);
+    const dot = 'rgba(255, 255, 255, 0.8)';
+    for (let x = 0; x < 64; x += 4) {
+      px(ctx, dot, x + 1, 0, 2, 1);
+      px(ctx, dot, x + 1, 15, 2, 1);
+    }
+    for (let y = 3; y < 13; y += 4) {
+      px(ctx, dot, 0, y, 1, 2);
+      px(ctx, dot, 63, y, 1, 2);
+    }
+    return;
+  }
+  px(ctx, '#dbe4ee', 0, 0, 64, 16);
+  px(ctx, '#ffffff', 0, 0, 64, 3);
+  px(ctx, '#f1f6fb', 0, 3, 64, 2);
+  px(ctx, '#b4c1d1', 0, 12, 64, 4);
+  px(ctx, '#ffffff', 0, 0, 2, 12);
+  px(ctx, '#ffffff', 62, 0, 2, 12);
+  [9, 29, 49].forEach((x) => {
+    px(ctx, '#b4c1d1', x, 7, 6, 2);
+    px(ctx, '#ffffff', x + 1, 7, 2, 1);
+  });
+  [0, 63].forEach((x) => {
+    ctx.clearRect(x, 0, 1, 1);
+    ctx.clearRect(x, 15, 1, 1);
+  });
+}
+
+function drawSignalLamp(ctx: Ctx, f: number): void {
+  // post + foot
+  px(ctx, METAL, 7, 13, 2, 8);
+  px(ctx, METAL_LIGHT, 7, 13, 1, 8);
+  px(ctx, METAL, 5, 20, 6, 2);
+  px(ctx, METAL_DARK, 3, 22, 10, 2);
+  // housing with a hood over the lens
+  px(ctx, METAL, 3, 2, 10, 11);
+  px(ctx, METAL_DARK, 3, 11, 10, 2);
+  px(ctx, METAL_LIGHT, 3, 2, 10, 1);
+  disc(ctx, INK, 8, 7, 4);
+  disc(ctx, f === 1 ? '#ffffff' : '#2b3340', 8, 7, 3);
+  if (f === 0) px(ctx, '#465264', 6, 5, 2, 1);
+}
+
+function drawSignalLampGlow(ctx: Ctx, f: number): void {
+  if (f !== 1) return;
+  disc(ctx, 'rgba(255, 255, 255, 0.22)', 8, 7, 7.5);
+}
+
+function drawBeam(ctx: Ctx): void {
+  // beam through the vertical middle: glow, magenta, pink, white core
+  px(ctx, 'rgba(255, 63, 200, 0.16)', 7, 4, 50, 12);
+  px(ctx, 'rgba(255, 63, 200, 0.28)', 7, 6, 50, 8);
+  px(ctx, '#ff3fc8', 7, 7, 50, 6);
+  px(ctx, '#ff9be6', 7, 8, 50, 4);
+  px(ctx, '#ffffff', 7, 9, 50, 2);
+  for (let x = 14; x < 52; x += 12) {
+    px(ctx, '#ffffff', x, 8, 2, 4);
+    px(ctx, '#ff9be6', x - 2, 6, 2, 1);
+    px(ctx, '#ff9be6', x + 3, 13, 2, 1);
+  }
+  // an emitter block at each end, nozzle pointing inwards
+  [0, 1].forEach((side) => {
+    const block = (color: string, x: number, y: number, w: number, h: number) =>
+      px(ctx, color, side === 0 ? x : 64 - x - w, y, w, h);
+    block(INK, 0, 2, 8, 16);
+    block(INK, 8, 6, 2, 8);
+    block(METAL, 1, 3, 6, 14);
+    block(METAL_DARK, 1, 12, 6, 5);
+    block(METAL_LIGHT, 1, 3, 6, 1);
+    block(METAL_DARK, 7, 7, 2, 6);
+    block('#ff3fc8', 3, 8, 2, 4);
+    block('#ff9be6', 8, 8, 1, 4);
+  });
+}
+
+function drawFirewall(ctx: Ctx, f: number): void {
+  // 6×32 grid of 4px "pixels"; the noise scrolls upwards a third of its period per frame
+  const period = 12;
+  const rnd = seeded(404);
+  const noise = Array.from({ length: period * 6 }, () => rnd());
+  for (let row = 0; row < 32; row++) {
+    const t = row / 31; // 0 = magenta tip, 1 = cyan base
+    const base = [255 - 195 * t, 60 + 170 * t, 200 + 55 * t];
+    for (let col = 0; col < 6; col++) {
+      const n = noise[((row + f * 4) % period) * 6 + col] ?? 0;
+      const side = Math.abs(col - 2.5); // 0.5 centre, 1.5 mid, 2.5 edge
+      const keep = side < 1 ? 1 : side < 2 ? 0.8 : 0.4;
+      if (n >= keep * Math.min(1, 0.3 + row / 6)) continue;
+      const white = side < 1 ? 0.3 + n * 0.3 : 0;
+      const [r = 0, g = 0, b = 0] = base.map((c) => Math.round(c + (255 - c) * white));
+      const alpha = side < 1 ? 1 : side < 2 ? 0.85 : 0.55;
+      px(ctx, `rgba(${r}, ${g}, ${b}, ${alpha})`, col * 4, row * 4, 4, 4);
+      // loose half-size sparks off the ragged edges
+      if (side > 2 && n < 0.12) px(ctx, '#ffffff', col * 4 + 1, row * 4 + 1, 2, 2);
+    }
+  }
+}
+
+function drawMemoryArch(ctx: Ctx): void {
+  // silhouette: two pillars under an angled lintel, the middle left empty
+  poly(ctx, NAVY, [
+    [4, 176],
+    [4, 46],
+    [26, 14],
+    [50, 2],
+    [110, 2],
+    [134, 14],
+    [156, 46],
+    [156, 176],
+    [124, 176],
+    [124, 58],
+    [108, 36],
+    [52, 36],
+    [36, 58],
+    [36, 176],
+  ]);
+  // everything below is mirrored left/right
+  [0, 1].forEach((side) => {
+    const block = (color: string, x: number, y: number, w: number, h: number) =>
+      px(ctx, color, side === 0 ? x : 160 - x - w, y, w, h);
+    const slope = (color: string, x0: number, y0: number, x1: number, y1: number) => {
+      if (side === 0) line(ctx, color, x0, y0, x1, y1, 2);
+      else line(ctx, color, 158 - x0, y0, 158 - x1, y1, 2);
+    };
+    // pillar: shaded outer edge, lit inner edge, panel seams, a foot that only flares outwards
+    block(NAVY_DARK, 4, 48, 3, 118);
+    block(NAVY_LIGHT, 33, 60, 3, 106);
+    [84, 112, 140].forEach((y) => {
+      block(NAVY_DARK, 4, y, 32, 1);
+      block('#1b2350', 7, y + 1, 26, 1);
+    });
+    block(NAVY_LIGHT, 1, 164, 35, 12);
+    block(NAVY_DARK, 1, 172, 35, 4);
+    block('#3d4885', 1, 164, 35, 1);
+    // light strip up the pillar, broken at each seam
+    block(NAVY_DARK, 17, 60, 6, 100);
+    block(CYAN, 18, 61, 4, 98);
+    block(CYAN_WHITE, 19, 61, 2, 98);
+    [84, 112, 140].forEach((y) => block(NAVY_DARK, 17, y - 1, 6, 3));
+    // light strips along the shoulder and under the lintel
+    slope(NAVY_DARK, 27, 24, 49, 10);
+    slope(CYAN, 28, 23, 48, 11);
+    slope(NAVY_LIGHT, 38, 57, 52, 38);
+    block(NAVY_LIGHT, 52, 33, 28, 3);
+    block(NAVY_DARK, 56, 7, 24, 4);
+    block(CYAN, 57, 8, 14, 2);
+    block(NAVY_DARK, 12, 50, 16, 3);
+    block(CYAN_DIM, 13, 51, 14, 1);
+  });
+  // keystone with a glowing diamond
+  px(ctx, NAVY_LIGHT, 70, 4, 20, 30);
+  px(ctx, NAVY_DARK, 72, 6, 16, 26);
+  for (let y = 9; y < 29; y++) {
+    const half = Math.round(6 * (1 - Math.abs(y + 0.5 - 19) / 10.5)) + 1;
+    px(ctx, CYAN, 80 - half, y, half * 2, 1);
+    if (half > 2) px(ctx, CYAN_WHITE, 80 - half + 2, y, half * 2 - 4, 1);
+  }
+}
+
+function drawMemoryArchGlow(ctx: Ctx): void {
+  const glow = 'rgba(63, 224, 245, 0.16)';
+  px(ctx, glow, 14, 58, 12, 104);
+  px(ctx, glow, 134, 58, 12, 104);
+  px(ctx, glow, 72, 6, 16, 26);
+}
+
+function drawArchivePillar(ctx: Ctx): void {
+  // shaft, shaded on the left and lit on the right
+  px(ctx, NAVY, 7, 9, 26, 142);
+  px(ctx, NAVY_DARK, 7, 9, 3, 142);
+  px(ctx, NAVY_LIGHT, 30, 9, 3, 142);
+  [38, 66, 94, 122].forEach((y) => {
+    px(ctx, NAVY_DARK, 7, y, 26, 1);
+    px(ctx, '#1b2350', 10, y + 1, 20, 1);
+  });
+  // capital + base
+  px(ctx, NAVY_LIGHT, 2, 1, 36, 5);
+  px(ctx, '#3d4885', 2, 1, 36, 1);
+  px(ctx, NAVY, 4, 6, 32, 3);
+  px(ctx, NAVY, 4, 148, 32, 4);
+  px(ctx, NAVY_LIGHT, 2, 152, 36, 8);
+  px(ctx, '#3d4885', 2, 152, 36, 1);
+  px(ctx, NAVY_DARK, 2, 157, 36, 3);
+  // light strip, broken at each seam
+  px(ctx, NAVY_DARK, 17, 14, 6, 130);
+  px(ctx, CYAN, 18, 15, 4, 128);
+  px(ctx, CYAN_WHITE, 19, 15, 2, 128);
+  [38, 66, 94, 122].forEach((y) => px(ctx, NAVY_DARK, 17, y - 1, 6, 3));
+  // a few status pixels
+  px(ctx, CYAN_DIM, 11, 20, 3, 1);
+  px(ctx, VIOLET_DIM, 26, 74, 3, 1);
+  px(ctx, CYAN_DIM, 11, 104, 3, 1);
+  px(ctx, VIOLET, 26, 132, 2, 1);
+}
+
+function drawArchivePillarGlow(ctx: Ctx): void {
+  px(ctx, 'rgba(63, 224, 245, 0.16)', 14, 13, 12, 132);
+}
+
 /* ------------------------------------------------------------------- entry */
 
 /** Creates every texture in {@link ART}. Safe to call more than once. */
@@ -1221,4 +1991,24 @@ export function createGameArt(scene: Phaser.Scene): void {
   one(ART.medalBronze, 32, 40, (ctx) => drawMedal(ctx, '#d08a4e', '#8f5426', '#f0b98a'));
 
   one(ART.vignette, 480, 270, drawVignette, NO_INK);
+
+  sheet(scene, ART.observer, 32, 48, 9, drawObserver);
+  one(ART.observerFace, 48, 48, drawObserverFace);
+
+  sheet(scene, ART.memoryCore, 28, 28, 4, drawMemoryCore, NO_INK);
+  one(ART.iconCore, 14, 14, drawIconCore, NO_INK);
+  sheet(scene, ART.fragment, 28, 28, 6, drawFragment, { ink: '#2b7fa6' });
+  one(ART.dataMote, 6, 6, drawDataMote, NO_INK);
+
+  one(ART.tileArchiveFill, 32, 32, drawArchiveFill, NO_INK);
+  one(ART.tileArchiveTop, 32, 32, drawArchiveTop, NO_INK);
+  one(ART.archiveGate, 48, 160, drawArchiveGate);
+  one(ART.memoryArch, 160, 176, drawMemoryArch, { over: drawMemoryArchGlow });
+  one(ART.pillar, 40, 160, drawArchivePillar, { over: drawArchivePillarGlow });
+
+  one(ART.fadePlatform, 96, 20, drawFadePlatform, NO_INK);
+  sheet(scene, ART.signalPlatform, 64, 16, 2, drawSignalPlatform, NO_INK);
+  sheet(scene, ART.signalLamp, 16, 24, 2, drawSignalLamp, { over: drawSignalLampGlow });
+  one(ART.beam, 64, 20, drawBeam, NO_INK);
+  sheet(scene, ART.firewall, 24, 128, 3, drawFirewall, NO_INK);
 }

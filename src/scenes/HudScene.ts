@@ -8,6 +8,8 @@ import { gameState } from '@/systems/GameState';
 import { POWER } from '@/systems/PowerUps';
 import { formatTime, ordinal } from '@/systems/rules';
 import { runStats } from '@/systems/RunStats';
+import { CORE_COLORS } from '@/entities/world/Archive';
+import { DialoguePanel } from '@/ui/DialoguePanel';
 import { ScreenFx } from '@/ui/ScreenFx';
 import { TouchControls } from '@/ui/TouchControls';
 import type { GameEvents } from '@/types';
@@ -52,6 +54,9 @@ export class HudScene extends Phaser.Scene {
   private raceTrack!: Phaser.GameObjects.Rectangle;
   private raceDots: Phaser.GameObjects.Arc[] = [];
   private raceHideAt = 0;
+  private racePanel!: Phaser.GameObjects.Rectangle;
+  private raceFlag!: Phaser.GameObjects.Image;
+  private racePlace = 0;
 
   // radio
   private radioBox!: Phaser.GameObjects.Container;
@@ -60,6 +65,15 @@ export class HudScene extends Phaser.Scene {
   private radioText!: Phaser.GameObjects.Text;
   private radioTimer?: Phaser.Time.TimerEvent;
   private radioSeq = 0;
+  private radioAi!: Phaser.GameObjects.Text;
+
+  // the Observer, memory cores, cinematics
+  private dialogue?: DialoguePanel;
+  private corePips: Phaser.GameObjects.Image[] = [];
+  private coreLabel?: Phaser.GameObjects.Text;
+  private bars: Phaser.GameObjects.Rectangle[] = [];
+  private skipText?: Phaser.GameObjects.Text;
+  private card?: Phaser.GameObjects.Container;
 
   constructor() {
     super(SCENES.HUD);
@@ -71,7 +85,13 @@ export class HudScene extends Phaser.Scene {
     this.shieldPips = [];
     this.raceDots = [];
     this.raceHideAt = 0;
+    this.racePlace = 0;
     this.rideFraction = 0;
+    this.corePips = [];
+    this.coreLabel = undefined;
+    this.bars = [];
+    this.skipText = undefined;
+    this.card = undefined;
 
     this.screen = new ScreenFx(this);
 
@@ -148,6 +168,8 @@ export class HudScene extends Phaser.Scene {
     this.buildPowerRow();
     this.buildRace();
     this.buildRadio();
+    this.dialogue = new DialoguePanel(this);
+    this.buildCinema();
     this.refreshStats();
 
     this.unsubscribers.push(
@@ -157,7 +179,11 @@ export class HudScene extends Phaser.Scene {
       bus.on('toast', ({ text }) => this.showToast(text)),
       bus.on('power:changed', (p) => this.showPower(p)),
       bus.on('race:update', (r) => this.showRace(r)),
-      bus.on('radio', (r) => this.showRadio(r.text, r.unease)),
+      bus.on('radio', (r) => this.showRadio(r.text, r.unease, r.ai === true)),
+      bus.on('dialogue', (d) => this.dialogue?.show(d)),
+      bus.on('dialogue:close', () => this.dialogue?.hide()),
+      bus.on('cores:changed', (c) => this.showCores(c.count, c.total)),
+      bus.on('cinema', (c) => this.showCinema(c.on, c.card)),
     );
 
     if (level?.hint) {
@@ -175,6 +201,8 @@ export class HudScene extends Phaser.Scene {
       this.screen = undefined;
       this.touch?.destroy();
       this.touch = undefined;
+      this.dialogue?.destroy();
+      this.dialogue = undefined;
     });
   }
 
@@ -262,6 +290,15 @@ export class HudScene extends Phaser.Scene {
 
   private buildRace(): void {
     const y = 78;
+    this.racePanel = this.add
+      .rectangle(GAME.WIDTH / 2, y + 1, 340, 40, 0x0b1220, 0.6)
+      .setStrokeStyle(1, 0xffe9a8, 0.3)
+      .setDepth(DEPTH.hud - 1);
+    this.raceFlag = this.add
+      .image(GAME.WIDTH / 2 + 146, y + 10, ART.finish)
+      .setOrigin(0.5, 1)
+      .setScale(0.32)
+      .setDepth(DEPTH.hud);
     this.raceText = this.add
       .text(GAME.WIDTH / 2, y - 8, '', {
         fontFamily: GAME.MONO,
@@ -289,6 +326,8 @@ export class HudScene extends Phaser.Scene {
 
   private setRaceVisible(visible: boolean): void {
     this.raceText.setVisible(visible);
+    this.racePanel.setVisible(visible);
+    this.raceFlag.setVisible(visible);
     this.raceTrack.setVisible(visible);
     for (const dot of this.raceDots) dot.setVisible(visible);
   }
@@ -299,12 +338,25 @@ export class HudScene extends Phaser.Scene {
       return;
     }
     this.setRaceVisible(true);
+    // A place gained or lost is felt, not just read.
+    const before = this.racePlace;
+    this.racePlace = r.place;
+    const moved = r.active && before > 0 && r.place !== before;
+    const gained = r.place < before;
     // These are AI rivals; the HUD says so.
     this.raceText.setText(
       r.active
-        ? `RACE vs AI   ${ordinal(r.place)} / ${r.total}`
+        ? `RACE vs AI   ${moved ? (gained ? '▲ ' : '▼ ') : ''}${ordinal(r.place)} / ${r.total}`
         : `RACE FINISHED   ${ordinal(r.place)} / ${r.total}`,
     );
+    this.raceText.setColor(
+      !r.active ? '#ffe9a8' : r.place === 1 ? '#b7f0c8' : moved && !gained ? '#ffb4b4' : '#ffe9a8',
+    );
+    if (moved) {
+      this.tweens.killTweensOf(this.raceText);
+      this.raceText.setScale(1.35);
+      this.tweens.add({ targets: this.raceText, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    }
     const left = GAME.WIDTH / 2 - 140;
     this.raceDots.forEach((dot, i) => {
       const value = r.progress[i];
@@ -331,14 +383,31 @@ export class HudScene extends Phaser.Scene {
         wordWrap: { width: 400 },
       })
       .setOrigin(0, 0.5);
+    this.radioAi = this.add
+      .text(462, -18, 'AI', {
+        fontFamily: GAME.MONO,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#0b1220',
+        backgroundColor: '#7ef2d0',
+        padding: { x: 5, y: 2 },
+      })
+      .setOrigin(1, 0.5)
+      .setVisible(false);
     this.radioBox = this.add
-      .container(16, GAME.HEIGHT - 44, [panel, this.radioFace, this.radioName, this.radioText])
-      .setDepth(DEPTH.hud)
+      .container(16, GAME.HEIGHT - 44, [
+        panel,
+        this.radioFace,
+        this.radioName,
+        this.radioText,
+        this.radioAi,
+      ])
+      .setDepth(DEPTH.hud + 5)
       .setAlpha(0);
   }
 
   /** Static's line, typed out. Its colour and portrait follow the unease. */
-  private showRadio(text: string, unease: number): void {
+  private showRadio(text: string, unease: number, ai = false): void {
     const seq = ++this.radioSeq;
     // Cheerful -> nervous -> strange, as the level's unease rises.
     const strange = unease > 0.85;
@@ -350,6 +419,8 @@ export class HudScene extends Phaser.Scene {
         ? 'STATIC  ·  nervous'
         : 'STATIC  ·  cheerful';
     this.radioName.setText(mood).setColor(color);
+    // Shown only when the model wrote this line (an adaptive hint).
+    this.radioAi.setVisible(ai);
     this.radioFace.setTexture(strange ? ART.staticBotDark : ART.staticBot);
     this.radioText.setText('');
     this.radioTimer?.remove();
@@ -371,6 +442,92 @@ export class HudScene extends Phaser.Scene {
       if (seq !== this.radioSeq) return;
       this.tweens.add({ targets: this.radioBox, alpha: 0, duration: 400 });
     });
+  }
+
+  /* ------------------------------------------------------- memory cores */
+
+  /** Three pips under the lives, lit in each core's own colour. */
+  private showCores(count: number, total: number): void {
+    if (total <= 0) return;
+    if (this.corePips.length === 0) {
+      this.coreLabel = this.add
+        .text(GAME.WIDTH - 26 - total * 24, 78, 'CORES', {
+          fontFamily: GAME.MONO,
+          fontSize: '10px',
+          color: '#9fb4cc',
+        })
+        .setOrigin(1, 0.5)
+        .setDepth(DEPTH.hud);
+      for (let i = 0; i < total; i++) {
+        this.corePips.push(
+          this.add
+            .image(GAME.WIDTH - 30 - (total - 1 - i) * 24, 78, ART.iconCore)
+            .setScale(1.5)
+            .setDepth(DEPTH.hud),
+        );
+      }
+    }
+    this.corePips.forEach((pip, i) => {
+      const lit = i < count;
+      pip.setTint(lit ? CORE_COLORS[i % CORE_COLORS.length] : 0x3a4370).setAlpha(lit ? 1 : 0.7);
+      if (lit && i === count - 1) {
+        pip.setScale(3);
+        this.tweens.add({ targets: pip, scale: 1.5, duration: 380, ease: 'Back.easeOut' });
+      }
+    });
+  }
+
+  /* ----------------------------------------------------------- cinematic */
+
+  private buildCinema(): void {
+    for (const top of [true, false]) {
+      this.bars.push(
+        this.add
+          .rectangle(0, top ? 0 : GAME.HEIGHT, GAME.WIDTH, 58, 0x000000, 1)
+          .setOrigin(0, top ? 0 : 1)
+          .setDepth(DEPTH.hud + 2)
+          .setScale(1, 0),
+      );
+    }
+    this.skipText = this.add
+      .text(GAME.WIDTH - 18, 29, 'E / ENTER   skip', {
+        fontFamily: GAME.MONO,
+        fontSize: '12px',
+        color: '#9fb4cc',
+      })
+      .setOrigin(1, 0.5)
+      .setDepth(DEPTH.hud + 3)
+      .setAlpha(0);
+  }
+
+  /** Letterbox bars for a cinematic, and the closing story card. */
+  private showCinema(on: boolean, card?: string): void {
+    this.tweens.add({
+      targets: this.bars,
+      scaleY: on ? 1 : 0,
+      duration: 450,
+      ease: 'Sine.easeOut',
+    });
+    if (this.skipText)
+      this.tweens.add({ targets: this.skipText, alpha: on ? 1 : 0, duration: 450 });
+    if (!card || this.card) return;
+
+    const veil = this.add.rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x070a20, 1).setOrigin(0);
+    const text = this.add
+      .text(GAME.WIDTH / 2, GAME.HEIGHT / 2, card, {
+        fontFamily: GAME.FONT,
+        fontSize: '24px',
+        color: '#e2f6ff',
+        align: 'center',
+        lineSpacing: 12,
+        wordWrap: { width: 720 },
+      })
+      .setOrigin(0.5)
+      .setAlpha(0);
+    this.card = this.add.container(0, 0, [veil, text]).setDepth(DEPTH.hud + 10);
+    veil.setAlpha(0);
+    this.tweens.add({ targets: veil, alpha: 0.96, duration: 1100 });
+    this.tweens.add({ targets: text, alpha: 1, duration: 900, delay: 700 });
   }
 
   /* ------------------------------------------------------------- basics */

@@ -22,7 +22,9 @@ export interface GhostRun {
 export const GHOST = {
   sampleMs: 100,
   maxSamples: 900,
-  maxRuns: 5,
+  /** Runs kept in total, and at most this many of any one level. */
+  maxRuns: 9,
+  perLevel: 3,
   /** Runs shorter than this are noise and are not kept. */
   minSamples: 12,
 } as const;
@@ -88,6 +90,14 @@ export class GhostRecorder {
   finish(end: GhostRun['end']): void {
     if (this.pts.length >= GHOST.minSamples * 4) {
       this.stored.push({ levelId: this.levelId, end, pts: this.pts });
+      // A long session in one level must not push out the others: the last
+      // level replays runs from all of them.
+      const mine = this.stored.filter((run) => run.levelId === this.levelId);
+      const extra = mine.length - GHOST.perLevel;
+      if (extra > 0) {
+        const drop = new Set(mine.slice(0, extra));
+        this.stored = this.stored.filter((run) => !drop.has(run));
+      }
       this.stored = this.stored.slice(-GHOST.maxRuns);
       try {
         this.storage?.setItem(GHOST_KEY, JSON.stringify(this.stored));

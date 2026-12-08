@@ -46,6 +46,14 @@ export const THEMES: Record<ThemeName, Theme> = {
     cloud: 0x4a3f66,
     accent: 0x8a6cff,
   },
+  // Level 5: the memory archive. Deep blue, lit from inside.
+  archive: {
+    sky: 0x0b1030,
+    hillFar: 0x141a44,
+    hillNear: 0x10143a,
+    cloud: 0x2a3470,
+    accent: 0x6cd8ff,
+  },
 };
 
 export function resolveTheme(name?: string): Theme {

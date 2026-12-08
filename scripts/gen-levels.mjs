@@ -1,8 +1,9 @@
 /**
- * Builds the two Frozen Signal levels:
+ * Builds the three Frozen Signal levels:
  *
  *   src/levels/world1/1-3.json   Whispering Pines
  *   src/levels/world1/1-4.json   The Hollow Canyon
+ *   src/levels/world1/1-5.json   The Final Memory
  *
  * The levels are long (340-370 tiles), so they are described here as readable
  * code instead of hand-typed ASCII. Run `node scripts/gen-levels.mjs` after
@@ -59,6 +60,13 @@ function level(width) {
     hint(x, text) {
       objects.push({ type: 'trigger.hint', x, y: FLOOR, text });
     },
+    /**
+     * THE LAST OBSERVER. `lines` are his scripted words; `intent` tells the
+     * AI companion what this conversation is for (see src/ai/companion.ts).
+     */
+    observer(x, beat, form, intent, lines, extra = {}) {
+      objects.push({ type: 'npc.observer', x, y: FLOOR, beat, form, intent, lines, ...extra });
+    },
     map() {
       return grid.map((row) => row.join(''));
     },
@@ -97,6 +105,19 @@ function buildPines() {
   L.arc(18, 22);
   L.add('critter.bird', 23);
   L.hint(24, 'Jump again in mid-air to FLIP.  Two flips in a row = SPEED BOOST!');
+  // A stranger on the trail: friendly, and already a little too well informed.
+  L.observer(
+    27,
+    'l3-trail',
+    'friendly',
+    'First meeting on a sunny forest trail. Friendly small talk with one quiet hint that the woods are being watched.',
+    [
+      "Beautiful day, isn't it? But something strange has been happening in these woods.",
+      'Something has been watching these woods.',
+      'Count the snowmen as you go. Then count them again on your way out.',
+    ],
+    { event: 'met_observer_pines' },
+  );
   L.pit(30, 33);
   L.arc(29, 34, FLOOR - 4);
   L.add('deco.snowman', 37, FLOOR, { mode: 'still' });
@@ -126,6 +147,18 @@ function buildPines() {
   L.coins(114, 116, FLOOR);
   L.add('box', 120, 12, { reward: 'random', pool: ['lifebuoy', 'skate', 'cycle'] });
   L.add('deco.snowman', 123, FLOOR, { mode: 'watch' });
+  L.observer(
+    125,
+    'l3-clearing',
+    'friendly',
+    'Second meeting, beside a snowman that turns to watch. He gives another clue: things here are not what they seem.',
+    [
+      "Don't trust everything you see.",
+      'That snowman was facing the other way when I got here.',
+      'I keep finding footprints ahead of me. They are always my size.',
+    ],
+    { event: 'observer_clue_clearing' },
+  );
   L.add('checkpoint', 127);
 
   // ---- 3-3 RIVAL RUN (130-200): race the AI rivals ------------------------
@@ -137,6 +170,15 @@ function buildPines() {
   L.pit(150, 152);
   L.arc(149, 153);
   L.add('hazard.log', 159);
+  // He watches the race from the trackside and is gone when you look back.
+  L.observer(
+    156,
+    'l3-race',
+    'friendly',
+    'He watches the race from the side of the track.',
+    ['Fast. You have always been fast.'],
+    { mode: 'bark', leave: true, event: 'observer_watched_race' },
+  );
   L.coins(161, 165);
   L.add('deco.snowman', 166, FLOOR, { mode: 'away' });
   L.pit(169, 171);
@@ -150,6 +192,18 @@ function buildPines() {
 
   // ---- 3-4 EMBER WOODS (200-265): fire, wolves, watching snowmen, secret --
   L.say(202, "Do you smell smoke? ...It's fine. It's probably fine.", 0.45);
+  L.observer(
+    204,
+    'l3-embers',
+    'friendly',
+    'Third meeting, at the edge of a burning wood. He hints that this forest is connected to another place: a canyon.',
+    [
+      'These woods are not the only place it watches.',
+      'Past the smoke there is a canyon. The trees there remember the same things.',
+      'If the lamps flicker when you walk by, you have been there before.',
+    ],
+    { event: 'observer_named_canyon' },
+  );
   L.hint(205, 'Fire burns.  A FLIP passes straight through a hazard for a moment.');
   L.add('hazard.fire', 209);
   L.add('deco.snowman', 212, FLOOR, { mode: 'watch' });
@@ -177,6 +231,14 @@ function buildPines() {
 
   // ---- 3-5 THE HUNT (265-374): the pack chases you to the exit ------------
   L.say(265, 'Wolves. A LOT of wolves. Run. Please run!', 0.7);
+  L.observer(
+    270,
+    'l3-hunt',
+    'friendly',
+    'He appears for a moment as the wolves arrive.',
+    ['Run. Do not look back at them.'],
+    { mode: 'bark', leave: true, event: 'observer_warned_hunt' },
+  );
   L.add('trigger.chase', 268, FLOOR, { kind: 'wolf', endX: 358 });
   L.add('hazard.log', 276);
   L.arc(274, 278);
@@ -297,6 +359,16 @@ function buildCanyon() {
   L.solid(22, 30, 9, 10); // rock shelf with icicles under it
   for (const x of [23, 25, 27, 29]) L.add('hazard.icicle', x, 11);
   L.coins(23, 29, FLOOR, 2);
+  // The same man, but not quite here: he flickers, and the crows leave.
+  L.observer(
+    32,
+    'l4-entrance',
+    'ghost',
+    'He appears like a ghost at the canyon entrance and is not pleased to see the hero return.',
+    ['You came back.', 'I told you not to enter the canyon.'],
+    { leave: true, event: 'met_observer_canyon' },
+  );
+  L.add('critter.crows', 33.5, FLOOR, { count: 4 });
   L.hint(34, 'Vents glow before they burst.  Wait for the flame to drop, then go.');
   L.add('hazard.jet', 38, FLOOR, { phase: 0 });
   L.add('hazard.jet', 43, FLOOR, { phase: 1500 });
@@ -321,6 +393,18 @@ function buildCanyon() {
   L.add('enemy.archer', 113);
   L.add('enemy.archer', 117);
   L.add('box', 121, 12, { reward: 'random', pool: ['shield', 'lifebuoy'] });
+  L.observer(
+    124,
+    'l4-archers',
+    'ghost',
+    'After the archers. He leaves a clue that is really a memory of an earlier run through this pass.',
+    [
+      'Do you remember what happened last time?',
+      'You dropped a shield right here once. Cracked three times.',
+      'The archers do not aim. They remember where you stood.',
+    ],
+    { leave: true, event: 'observer_memory_clue' },
+  );
   L.add('checkpoint', 127);
 
   // ---- 4-3 THE GAP (130-215): the aeroplane and the sky message -----------
@@ -337,7 +421,21 @@ function buildCanyon() {
     L.add('coin', 181 + i * 2.5, 6 + Math.sin(i * 0.9) * 1.5 + i * 0.55, { sky: true });
   }
   L.coins(207, 209);
+  // One scratch for every run of this canyon stored on this device.
+  L.add('deco.tally', 209.5);
   L.add('checkpoint', 211);
+  L.observer(
+    213.5,
+    'l4-again',
+    'ghost',
+    'After the flight past the word AGAIN. He explains the word and the tally marks, and warns that the Shadow follows the path the hero left behind.',
+    [
+      'AGAIN. I wrote that word the first time you fell.',
+      'Every mark on that stone is one of your runs.',
+      'The Shadow is not hunting you. It follows the path you left. Do not stop.',
+    ],
+    { leave: true, event: 'observer_explained_again' },
+  );
 
   // ---- 4-4 SHADOW RUN (215-300): it is behind you -------------------------
   L.say(216, 'Something is wrong.', 1);
@@ -360,6 +458,19 @@ function buildCanyon() {
 
   // ---- 4-5 HALL OF ECHOES (300-342): the twist ----------------------------
   L.add('trigger.ending', 303);
+  // He waits beyond the echoes, and points past the end of the level.
+  L.observer(
+    331,
+    'l4-echoes',
+    'ghost',
+    'In the hall of echoes, beside the exit. He says this is not the end and that an archive beyond the door holds every run. This leads into Level 5.',
+    [
+      'This is not the end of the road.',
+      'Past that door is an archive. Every run you ever made is kept there.',
+      'Find me inside. I will tell you why you keep coming back.',
+    ],
+    { event: 'observer_named_archive' },
+  );
   L.add('goal', 337);
 
   return {
@@ -426,8 +537,295 @@ function buildCanyon() {
   };
 }
 
+/* ====================================================================== */
+/*  LEVEL 5 — THE FINAL MEMORY                                              */
+/*  The archive where every run is kept. Three cores, one gate, the truth.  */
+/* ====================================================================== */
+
+/** Tile y that puts a platform's top surface level with the ground. */
+const PLATFORM_Y = { moving: 14.78, fade: 14.75, signal: 14.72 };
+
+function buildArchive() {
+  const L = level(262);
+
+  for (const x of [5, 19, 28, 40, 67, 74, 94, 102, 109, 131, 137, 151, 165, 172, 200, 214]) {
+    L.add('deco.pillar', x);
+  }
+  // Shards of the earlier levels drift through the whole archive.
+  const shards = [
+    [8, 8, 0],
+    [14.5, 6.5, 1],
+    [26, 7, 3],
+    [37, 7, 4],
+    [44, 8, 5],
+    [52, 7, 1],
+    [58, 8, 3],
+    [71, 8, 2],
+    [80, 7, 0],
+    [89, 6.5, 5],
+    [97, 8.5, 1],
+    [106, 8, 3],
+    [128, 7, 4],
+    [134, 6.5, 2],
+    [150, 7.5, 0],
+    [164, 8, 5],
+    [170, 6.5, 1],
+    [199, 7.5, 3],
+    [205, 6.5, 4],
+  ];
+  for (const [x, y, frame] of shards) L.add('deco.fragment', x, y, { frame });
+
+  // ---- 5-1 MEMORY GATE (0-69): run, jump, flip, and the fading glass ------
+  L.say(4, 'These memories... I know them.', 0.3);
+  L.coins(6, 9);
+  L.add('deco.arch', 12);
+  // Five memory fragments to collect: the brighter shards within reach.
+  L.hint(8, 'Bright shards are memory fragments.  Touch all five in this hall.');
+  L.add('deco.fragment', 12, 11.5, { frame: 0, collect: true });
+  // Windows that replay the runs recorded in the two earlier levels.
+  L.hint(16, 'These windows replay runs recorded on this device. They are yours.');
+  L.add('echo.memory', 19.5, FLOOR, { level: '1-3' });
+  L.add('echo.memory', 25.5, FLOOR, { level: '1-4' });
+  L.add('deco.fragment', 22.5, 10.5, { frame: 1, collect: true });
+  L.coins(26, 29);
+  L.pit(31, 34);
+  L.arc(30, 35, FLOOR - 4);
+  L.add('deco.fragment', 32.5, 8.4, { frame: 2, collect: true });
+  L.solid(38, 41, 13, 14);
+  L.coins(38, 41, 12);
+  L.add('deco.fragment', 39.5, 9.6, { frame: 3, collect: true });
+  L.add('box', 43, BOX_Y, { reward: 'lifebuoy' });
+  L.hint(43.6, 'Glass platforms fade after you land on them.  Keep moving!');
+  // Three panes, one running jump apart.
+  L.pit(46, 63);
+  for (const x of [50, 55, 60]) {
+    L.add('platform.fade', x, PLATFORM_Y.fade);
+    L.add('coin', x, 12);
+  }
+  L.add('deco.fragment', 55, 10.2, { frame: 4, collect: true });
+  L.add('hint.zone', 46, 0, { x1: 63, cause: 'fade' });
+  L.add('checkpoint', 66);
+  L.add('trigger.transition', 68, FLOOR, { text: 'THE ARCHIVE REMEMBERS YOU' });
+
+  // ---- 5-2 THE LAST OBSERVER (69-104): he tells you why you are here ------
+  L.say(70, 'Someone is standing there. A person. A real one.', 0.25);
+  L.coins(72, 76);
+  L.hint(78, 'Walk up to him.  Press E to talk, and E again to hear more.');
+  L.observer(
+    84,
+    'l5-observer',
+    'truth',
+    "The long-awaited meeting inside the memory archive. He reveals that he has watched every one of the hero's runs, and sends the hero to find three Memory Cores.",
+    [
+      'You finally made it.',
+      'I have watched every race.',
+      'You keep coming back, but you never remember why.',
+      'Three Memory Cores hold what you forgot. Bring them to the gate.',
+    ],
+    {
+      linesAfter: [
+        'You carry all three. Then you are ready to remember.',
+        'The gate is ahead. I will meet you on the other side.',
+      ],
+      event: 'met_observer_archive',
+    },
+  );
+  L.coins(90, 96, FLOOR, 2);
+  L.add('checkpoint', 100);
+
+  // ---- 5-3 MEMORY CORE CHALLENGE (104-213): three cores -------------------
+  // Core 1 (blue): a jump from a moving platform.
+  L.say(105, 'Three cores. I can feel them from here. The blue one is close.', 0.3);
+  L.add('box', 107.5, BOX_Y, { reward: 'lifebuoy' });
+  L.hint(110, 'Core 1:  ride the moving platform and JUMP for the core in the middle.');
+  L.pit(113, 126);
+  L.add('platform.moving', 115, PLATFORM_Y.moving, { dx: 8, dy: 0, speed: 70 });
+  L.add('deco.fragment', 119.5, 8.2, { frame: 0 });
+  L.add('core', 119.5, 10.75, { core: 1 });
+  L.add('hint.zone', 113, 0, { x1: 126, cause: 'core' });
+  L.coins(127, 128);
+  L.add('checkpoint', 130);
+
+  // Core 2 (violet): slide under the beams, flip through the firewalls. A
+  // scripted guide runs the route ahead of you.
+  L.say(132, 'Violet next. Watch the trace: it remembers the way through.', 0.35);
+  L.hint(
+    134,
+    'Core 2:  SLIDE under the beams (hold DOWN while running).  FLIP through the firewalls.',
+  );
+  L.add('guide.trace', 135, FLOOR, {
+    endX: 162,
+    moves: [
+      { x: 140, move: 'slide' },
+      { x: 147, move: 'flip' },
+      { x: 153, move: 'slide' },
+      { x: 159, move: 'flip' },
+    ],
+  });
+  L.add('hazard.beam', 140);
+  L.coins(142, 144);
+  L.add('hazard.firewall', 147);
+  L.coins(149, 150);
+  L.add('hazard.beam', 153);
+  L.coins(155, 156);
+  L.add('hazard.firewall', 159);
+  L.add('core', 163, FLOOR - 1, { core: 2 });
+  L.add('checkpoint', 167);
+
+  // Core 3 (gold): four platforms, one running jump apart, taking turns.
+  L.say(168, 'Gold. The last one. Watch the lamp before you jump.', 0.4);
+  L.add('box', 169.5, BOX_Y, { reward: 'lifebuoy' });
+  L.hint(171, 'Core 3:  the platforms take turns.  Jump when the next one lights up.');
+  L.add('signal.lamp', 173.5);
+  L.pit(175, 197);
+  [179, 184, 189, 194].forEach((x, i) => {
+    L.add('platform.signal', x, PLATFORM_Y.signal, { group: i % 2 });
+    if (i !== 2) L.add('coin', x, 12);
+  });
+  L.add('core', 189, 11, { core: 3 });
+  L.add('hint.zone', 175, 0, { x1: 197, cause: 'signal' });
+  L.coins(199, 200);
+
+  // The gate, and the man who cannot open it.
+  L.observer(
+    202,
+    'l5-gate',
+    'truth',
+    'At the sealed final gate. Before the hero has every core he explains that the gate only answers the one who carries them; afterwards he sends the hero through.',
+    [
+      'The gate will not open for me. It never has.',
+      'It only answers the one who carries the cores.',
+    ],
+    {
+      linesAfter: [
+        'It remembers you now. Walk up to it.',
+        'Whatever you see in there, do not look away.',
+      ],
+      event: 'met_observer_gate',
+    },
+  );
+  L.add('archive.gate', 208);
+  L.add('checkpoint', 212);
+
+  // ---- 5-4 THE FINAL TRUTH (214-262): everything, in one room -------------
+  L.say(215, 'This room... it is every place we have ever been.', 0.5);
+  // Pieces of the pines and of the canyon, kept side by side.
+  L.add('deco.pine', 218);
+  L.add('deco.snowman', 221, FLOOR, { mode: 'watch' });
+  L.add('deco.lamp', 224);
+  L.add('deco.deadTree', 240);
+  L.add('deco.lamp', 244);
+  L.add('deco.pine', 248);
+  L.add('deco.snowman', 251, FLOOR, { mode: 'still' });
+  for (const [x, y, frame] of [
+    [217, 7, 0],
+    [220, 9, 1],
+    [223, 6.5, 2],
+    [227, 8, 3],
+    [236, 6.5, 4],
+    [239, 8.5, 5],
+    [243, 7, 2],
+    [247, 9, 0],
+    [253, 7.5, 4],
+  ]) {
+    L.add('deco.fragment', x, y, { frame });
+  }
+  L.coins(217, 222);
+  L.add('deco.arch', 232);
+  L.add('trigger.finale', 228);
+  L.add('goal', 257);
+
+  return {
+    id: '1-5',
+    world: 1,
+    name: 'The Final Memory',
+    theme: 'archive',
+    playerStart: { x: 3, y: FLOOR },
+    legend: LEGEND,
+    hint: 'Find the three Memory Cores.  Press E to talk to people.  Every move you learned still works here.',
+    snow: 0,
+    depth: true,
+    finale: true,
+    medal: { goldMs: 150000, silverMs: 240000 },
+    mood: [
+      {
+        x: 0,
+        sky: 0x0b1030,
+        tint: 0x1a2a6a,
+        tintAlpha: 0.06,
+        unease: 0.2,
+        music: 'archive',
+        label: '5-1   MEMORY GATE',
+      },
+      {
+        x: 69,
+        sky: 0x0d1238,
+        tint: 0x2a2a7a,
+        tintAlpha: 0.07,
+        unease: 0.25,
+        music: 'archive',
+        label: '5-2   THE LAST OBSERVER',
+      },
+      {
+        x: 104,
+        sky: 0x130f3c,
+        tint: 0x3a2a8a,
+        tintAlpha: 0.08,
+        unease: 0.35,
+        music: 'archive',
+        label: '5-3   MEMORY CORE CHALLENGE',
+      },
+      {
+        x: 214,
+        sky: 0x1a0f40,
+        tint: 0x4a2a8a,
+        tintAlpha: 0.1,
+        unease: 0.5,
+        music: 'archive',
+        label: '5-4   THE FINAL TRUTH',
+      },
+    ],
+    map: L.map(),
+    objects: L.objects,
+  };
+}
+
+/**
+ * The first two levels are finished work: their size and coin counts are
+ * part of what was promised, so the generator refuses to change them by
+ * accident.
+ */
+const EXPECT = {
+  '1-3': { width: 374, coins: 147, sky: 0 },
+  // 63 on the ground + 101 in the sky (15 trail coins + the 86 that spell
+  // AGAIN). "78" in the level notes is the 63 + the 15 trail coins.
+  '1-4': { width: 342, coins: 63, sky: 101 },
+};
+const SKY_WORD_COINS = { AGAIN: 86 };
+
+function coinCount(def) {
+  let ground = 0;
+  let sky = 0;
+  for (const object of def.objects) {
+    if (object.type === 'coin') object.sky ? (sky += 1) : (ground += 1);
+    if (object.type === 'coins.text') sky += SKY_WORD_COINS[object.text] ?? 0;
+  }
+  return { ground, sky };
+}
+
 const out = resolve(dirname(fileURLToPath(import.meta.url)), '../src/levels/world1');
-for (const def of [buildPines(), buildCanyon()]) {
+for (const def of [buildPines(), buildCanyon(), buildArchive()]) {
+  const expected = EXPECT[def.id];
+  const coins = coinCount(def);
+  if (expected) {
+    const width = def.map[0].length;
+    if (width !== expected.width || coins.ground !== expected.coins || coins.sky !== expected.sky) {
+      throw new Error(
+        `${def.id} changed: ${width} tiles, ${coins.ground} coins, ${coins.sky} sky coins ` +
+          `(expected ${expected.width}, ${expected.coins}, ${expected.sky})`,
+      );
+    }
+  }
   writeFileSync(resolve(out, `${def.id}.json`), JSON.stringify(def, null, 2) + '\n');
   console.log(
     `wrote ${def.id}.json  (${def.map[0].length}x${def.map.length}, ${def.objects.length} objects)`,

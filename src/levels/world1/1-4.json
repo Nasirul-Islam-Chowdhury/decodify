@@ -331,6 +331,26 @@
       "y": 14
     },
     {
+      "type": "npc.observer",
+      "x": 32,
+      "y": 14,
+      "beat": "l4-entrance",
+      "form": "ghost",
+      "intent": "He appears like a ghost at the canyon entrance and is not pleased to see the hero return.",
+      "lines": [
+        "You came back.",
+        "I told you not to enter the canyon."
+      ],
+      "leave": true,
+      "event": "met_observer_canyon"
+    },
+    {
+      "type": "critter.crows",
+      "x": 33.5,
+      "y": 14,
+      "count": 4
+    },
+    {
       "type": "trigger.hint",
       "x": 34,
       "y": 14,
@@ -532,6 +552,21 @@
       ]
     },
     {
+      "type": "npc.observer",
+      "x": 124,
+      "y": 14,
+      "beat": "l4-archers",
+      "form": "ghost",
+      "intent": "After the archers. He leaves a clue that is really a memory of an earlier run through this pass.",
+      "lines": [
+        "Do you remember what happened last time?",
+        "You dropped a shield right here once. Cracked three times.",
+        "The archers do not aim. They remember where you stood."
+      ],
+      "leave": true,
+      "event": "observer_memory_clue"
+    },
+    {
       "type": "checkpoint",
       "x": 127,
       "y": 14
@@ -688,9 +723,29 @@
       "y": 14
     },
     {
+      "type": "deco.tally",
+      "x": 209.5,
+      "y": 14
+    },
+    {
       "type": "checkpoint",
       "x": 211,
       "y": 14
+    },
+    {
+      "type": "npc.observer",
+      "x": 213.5,
+      "y": 14,
+      "beat": "l4-again",
+      "form": "ghost",
+      "intent": "After the flight past the word AGAIN. He explains the word and the tally marks, and warns that the Shadow follows the path the hero left behind.",
+      "lines": [
+        "AGAIN. I wrote that word the first time you fell.",
+        "Every mark on that stone is one of your runs.",
+        "The Shadow is not hunting you. It follows the path you left. Do not stop."
+      ],
+      "leave": true,
+      "event": "observer_explained_again"
     },
     {
       "type": "trigger.say",
@@ -883,6 +938,20 @@
       "type": "trigger.ending",
       "x": 303,
       "y": 14
+    },
+    {
+      "type": "npc.observer",
+      "x": 331,
+      "y": 14,
+      "beat": "l4-echoes",
+      "form": "ghost",
+      "intent": "In the hall of echoes, beside the exit. He says this is not the end and that an archive beyond the door holds every run. This leads into Level 5.",
+      "lines": [
+        "This is not the end of the road.",
+        "Past that door is an archive. Every run you ever made is kept there.",
+        "Find me inside. I will tell you why you keep coming back."
+      ],
+      "event": "observer_named_archive"
     },
     {
       "type": "goal",

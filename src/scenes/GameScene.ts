@@ -1,4 +1,7 @@
 import Phaser from 'phaser';
+import { companion } from '@/ai/companion';
+import { hintTracker, hintTurn, type FailCause } from '@/ai/hints';
+import { storyMemory, type StoryContext } from '@/ai/storyMemory';
 import { DEPTH, GAME, SCENES } from '@/config/game';
 import { TUNING } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
@@ -10,16 +13,19 @@ import type { Coin } from '@/entities/Coin';
 import type { Enemy } from '@/entities/Enemy';
 import type { MovingPlatform } from '@/entities/MovingPlatform';
 import type { Npc } from '@/entities/Npc';
+import { PLAYER_ANIM } from '@/entities/Player';
 import type { Racer } from '@/entities/Racer';
 import type { Spring } from '@/entities/Spring';
 import { Chaser, type ChaseKind } from '@/entities/world/Chaser';
 import type { Projectile } from '@/entities/world/Foes';
+import { coreColor } from '@/entities/world/Archive';
 import { GhostActor, ghostEndX, ghostStartX } from '@/entities/world/Ghosts';
 import type { Danger, Log } from '@/entities/world/Hazards';
 import type { MysteryBox } from '@/entities/world/MysteryBox';
+import { Observer, OBSERVER_NAME } from '@/entities/world/Observer';
 import { RaceManager } from '@/entities/world/Race';
 import type { Touchable } from '@/entities/world/Triggers';
-import { getLevel, nextLevel } from '@/levels/worlds';
+import { getLevel, levelNumber, nextLevel } from '@/levels/worlds';
 import { audio, type MusicMood } from '@/systems/Audio';
 import { Fx } from '@/systems/Fx';
 import { gameState } from '@/systems/GameState';
@@ -66,7 +72,24 @@ const THEME_MUSIC: Record<string, MusicMood> = {
   dusk: 'sunset',
   pines: 'happy',
   canyon: 'eerie',
+  archive: 'archive',
 };
+
+/** What Static says as each Memory Core is picked up. */
+const CORE_LINES = [
+  'A memory core... I can hear a forest inside it.',
+  'Two. This one sounds like wind in a canyon.',
+  'All three! The gate... it is waking up.',
+];
+
+/** The closing card of the story. */
+const FINAL_CARD = [
+  'THE FINAL MEMORY',
+  '',
+  'Every ghost on this road was you.',
+  'You were never behind them.',
+  'You were only ever catching up with yourself.',
+].join('\n');
 
 /**
  * The level scene: builds the world, owns the player, and resolves every
@@ -97,6 +120,14 @@ export class GameScene extends Phaser.Scene {
   unease = 0;
   /** The word spelled by the sky coins, if the level has one. */
   skyWord = '';
+  /** Things that answer the interaction key (E / Enter): the Observer. */
+  interactables: Array<{ interact(): boolean }> = [];
+  /** Column ranges where a fall has a more exact cause than "a pit". */
+  pitCauses: Array<{ x0: number; x1: number; cause: FailCause }> = [];
+  /** Told whenever a Memory Core is picked up. */
+  coreListeners: Array<(count: number, justNow: boolean) => void> = [];
+  /** True while a cinematic owns the hero: input is ignored, time stands still. */
+  cutscene = false;
   /** Handles for the end-to-end tests and for poking around in devtools. */
   readonly stats = runStats;
   readonly session = gameState;
@@ -123,6 +154,12 @@ export class GameScene extends Phaser.Scene {
   private echoes: GhostActor[] = [];
   private endingStarted = false;
   private medal: Medal | undefined;
+  private coreTotal = 0;
+  private fragmentTotal = 0;
+  private finaleTimers: Phaser.Time.TimerEvent[] = [];
+  private finaleEnd?: () => void;
+  private finaleSkippableAt = 0;
+  private offInteract?: () => void;
 
   constructor() {
     super(SCENES.GAME);
@@ -166,6 +203,15 @@ export class GameScene extends Phaser.Scene {
     this.echoes = [];
     this.endingStarted = false;
     this.medal = undefined;
+    this.interactables = [];
+    this.pitCauses = [];
+    this.coreListeners = [];
+    this.cutscene = false;
+    this.coreTotal = 0;
+    this.fragmentTotal = 0;
+    this.finaleTimers = [];
+    this.finaleEnd = undefined;
+    this.finaleSkippableAt = 0;
 
     if (respawn) {
       gameState.currentLevelId = def.id;
@@ -180,7 +226,9 @@ export class GameScene extends Phaser.Scene {
 
     const theme = resolveTheme(def.theme);
     const widthPx = (def.map[0]?.length ?? 0) * GAME.TILE_SIZE;
-    createBackground(this, theme, widthPx, { stars: def.theme === 'canyon' });
+    createBackground(this, theme, widthPx, {
+      stars: def.theme === 'canyon' || def.theme === 'archive',
+    });
 
     this.groups = {
       coins: this.physics.add.group({ allowGravity: false }),
@@ -202,6 +250,7 @@ export class GameScene extends Phaser.Scene {
     this.level.build();
     runStats.totalCoins = this.coinTotal;
     runStats.skyTotal = this.skyTotal;
+    runStats.coresTotal = this.coreTotal;
 
     // Deep earth under the level, so a zoomed-out camera never shows a seam.
     this.add
@@ -211,6 +260,7 @@ export class GameScene extends Phaser.Scene {
 
     this.shadePits();
     if (def.theme === 'canyon') this.addFog();
+    if (def.theme === 'archive') this.addMotes();
 
     const start = this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
     const spawn = respawn && runStats.checkpoint ? runStats.checkpoint : start;
@@ -241,8 +291,18 @@ export class GameScene extends Phaser.Scene {
     if (!def.mood) audio.setMusic(THEME_MUSIC[def.theme ?? 'meadow'] ?? 'happy');
     this.updateMood(0, true);
     this.emitPower();
+    bus.emit('cores:changed', { count: runStats.cores.size, total: runStats.coresTotal });
 
     this.bindKeys();
+    this.offInteract = bus.on('interact', () => this.interact());
+    if (def.theme === 'archive') storyMemory.mark('entered_archive');
+
+    // A hint earned by the fall that sent us back here.
+    if (hintTracker.pending?.levelId === def.id) {
+      this.time.delayedCall(respawn ? 900 : 3200, () => this.showPendingHint());
+    } else {
+      hintTracker.pending = null;
+    }
 
     this.events.on('pause', this.onPaused, this);
     this.events.on('resume', this.onResumed, this);
@@ -254,6 +314,11 @@ export class GameScene extends Phaser.Scene {
       this.chaser?.destroy();
       this.chaser = null;
       this.race = null;
+      this.offInteract?.();
+      this.offInteract = undefined;
+      this.restoreTime();
+      bus.emit('dialogue:close', {});
+      bus.emit('cinema', { on: false });
       audio.stopAllLoops();
       bus.emit('danger', { level: 0, kind: null });
       bus.emit('race:update', { active: false, place: 0, total: 0, progress: [] });
@@ -275,13 +340,15 @@ export class GameScene extends Phaser.Scene {
     if (time < this.fx.frozenUntil) return;
 
     const step = Math.min(delta, 50);
-    runStats.timeMs += step;
+    // A cinematic is not on the clock, and the hero stands and watches.
+    if (!this.cutscene) runStats.timeMs += step;
 
     const expired = this.power.tick(step);
     if (expired) this.onRideExpired(expired);
     this.combo.tick(step, this.player.body.blocked.down);
 
-    this.player.update(time, delta);
+    if (this.cutscene) this.holdHero();
+    else this.player.update(time, delta);
     this.carryRiders();
 
     for (const tick of this.tickers) tick(time, delta);
@@ -353,6 +420,23 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Slow specks of light rising through the archive. */
+  private addMotes(): void {
+    const emitter = this.add.particles(0, 0, ART.dataMote, {
+      x: { min: 0, max: GAME.WIDTH },
+      y: { min: 80, max: GAME.HEIGHT },
+      lifespan: { min: 3200, max: 5200 },
+      speedY: { min: -46, max: -14 },
+      speedX: { min: -8, max: 8 },
+      scale: { min: 0.5, max: 1.4 },
+      alpha: { start: 0.55, end: 0 },
+      tint: [0x6cd8ff, 0xb48cff, 0xe2f6ff],
+      frequency: 150,
+      blendMode: 'ADD',
+    });
+    emitter.setScrollFactor(0).setDepth(DEPTH.player - 6);
+  }
+
   private setupCamera(): void {
     const cam = this.cameras.main;
     cam.setBounds(0, 0, this.level.widthPx, Math.max(this.level.heightPx, GAME.HEIGHT));
@@ -386,7 +470,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.physics.add.overlap(this.player, g.hazards, () => {
-      this.killPlayer();
+      this.killPlayer('spike');
     });
 
     this.physics.add.overlap(this.player, g.springs, (_p, object) => {
@@ -400,7 +484,7 @@ export class GameScene extends Phaser.Scene {
     // Fire, branches, falling icicles, fire jets.
     this.physics.add.overlap(this.player, g.dangers, (_p, object) => {
       const danger = object as unknown as Danger & { x: number };
-      if (danger.harmful()) this.hurtPlayer(danger.x);
+      if (danger.harmful()) this.hurtPlayer(danger.x, danger.cause);
     });
 
     // Logs: solid on foot, smashed to pieces on the bicycle.
@@ -448,6 +532,14 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-R', () => {
       if (!this.finished) this.scene.restart({ levelId: this.levelDef.id });
     });
+    // Talk to someone / continue a conversation / skip a cinematic.
+    const handled = new WeakSet<KeyboardEvent>();
+    this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
+      if (event.repeat || handled.has(event)) return;
+      handled.add(event);
+      if (event.code === 'KeyE' || event.code === 'Enter') this.interact();
+      else if (event.code === 'Space' && this.cutscene) this.interact();
+    });
     this.input.keyboard?.on('keydown-BACKTICK', () => {
       if (!this.tuning) this.tuning = new TuningPanel(this);
       this.tuning.toggle();
@@ -455,6 +547,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   /* ------------------------------------------------------- interaction */
+
+  /** The interaction key: skip a cinematic, or talk to whoever is in reach. */
+  interact(): void {
+    if (this.finished || this.dying) return;
+    if (this.cutscene) {
+      if (this.finaleEnd && this.time.now >= this.finaleSkippableAt) this.finaleEnd();
+      return;
+    }
+    for (const thing of this.interactables) {
+      if (thing.interact()) return;
+    }
+  }
 
   /** Called by every coin as it spawns. True = already banked this attempt. */
   trackCoin(coin: Coin): boolean {
@@ -495,7 +599,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    this.hurtPlayer(enemy.x);
+    this.hurtPlayer(enemy.x, enemy.cause as FailCause);
   }
 
   private handleSpring(spring: Spring): void {
@@ -543,8 +647,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     const fromX = shot.x;
+    const cause: FailCause = shot.owner?.kind === 'sentinel' ? 'laser' : 'arrow';
     shot.destroy();
-    this.hurtPlayer(fromX);
+    this.hurtPlayer(fromX, cause);
   }
 
   /** The shield stops an attack: a perfect parry, or a block that cracks it. */
@@ -552,6 +657,7 @@ export class GameScene extends Phaser.Scene {
     const player = this.player;
     if (outcome === 'parry') {
       runStats.parries += 1;
+      storyMemory.mark('parried');
       gameState.addScore(50);
       audio.sfx('parry');
       this.fx.flash(0xffffff, 130);
@@ -576,8 +682,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** One life lost, with knockback. Returns false when nothing happened. */
-  hurtPlayer(fromX: number): boolean {
-    if (this.finished || this.dying) return false;
+  hurtPlayer(fromX: number, cause?: FailCause): boolean {
+    if (this.finished || this.dying || this.cutscene) return false;
     if (!this.player.hurt(fromX, this.time.now)) return false;
     runStats.deaths += 1;
     audio.sfx('hurt');
@@ -587,7 +693,140 @@ export class GameScene extends Phaser.Scene {
       ghosts.finish('death');
       this.gameOver();
     }
+    if (cause) this.noteFailure(cause);
     return true;
+  }
+
+  /* ---------------------------------------------- story memory and hints */
+
+  /** The structured context the AI companion is given. Gameplay facts only. */
+  storyContext(): StoryContext {
+    return storyMemory.context({
+      level: levelNumber(this.levelDef.id),
+      zone: this.zoneId(),
+      coins: runStats.coins,
+      deaths: runStats.deaths,
+      cores: runStats.cores.size,
+    });
+  }
+
+  /** "5-3" from the current zone banner, or "" when the level has no zones. */
+  private zoneId(): string {
+    const label = this.levelDef.mood?.[Math.max(0, this.moodIndex)]?.label ?? '';
+    return /^\d-\d/.exec(label)?.[0] ?? '';
+  }
+
+  /**
+   * The hero was beaten by `cause`. The second time the same thing wins (and
+   * every second time after), Static offers a hint about exactly that.
+   */
+  private noteFailure(cause: FailCause): void {
+    const id = this.levelDef.id;
+    const count = hintTracker.record(id, cause);
+    // One failure ahead of the hint, ask the model for its wording of it.
+    const next = hintTurn(count + 1);
+    if (next !== null) void companion.prepareHint(id, cause, next, this.storyContext());
+
+    const turn = hintTurn(count);
+    if (turn === null) return;
+    hintTracker.pending = { levelId: id, cause, turn };
+    // Dying restarts the scene; the hint is then shown after the respawn.
+    if (!this.dying) this.time.delayedCall(700, () => this.showPendingHint());
+  }
+
+  private showPendingHint(): void {
+    const pending = hintTracker.pending;
+    if (!pending || pending.levelId !== this.levelDef.id) return;
+    if (this.finished || this.dying || this.cutscene) return;
+    hintTracker.pending = null;
+    const hint = companion.hint(pending.levelId, pending.cause, pending.turn);
+    companion.noteSaid(hint.text);
+    this.say(hint.text, Math.min(this.unease, 0.3), hint.ai);
+  }
+
+  /* -------------------------------------------------------- memory cores */
+
+  /** Called by every Memory Core as it spawns. */
+  registerCore(): void {
+    this.coreTotal += 1;
+  }
+
+  /** A Memory Core was touched. It stays carried through a respawn. */
+  collectCore(id: number, x: number, y: number): void {
+    const key = `core-${id}`;
+    if (runStats.cores.has(key) || this.finished || this.dying) return;
+    runStats.cores.add(key);
+    const count = runStats.cores.size;
+    const total = runStats.coresTotal;
+    const all = count >= total;
+    const color = coreColor(id);
+
+    gameState.addScore(500);
+    storyMemory.mark(`memory_core_${count}`);
+    audio.sfx(all ? 'coreAll' : 'core');
+    this.fx.sparkle(x, y, color, 22);
+    this.fx.burst(x, y, 0xffffff, 10);
+    this.fx.floatText(x, y - 40, `MEMORY CORE  ${count} / ${total}`, '#e2f6ff', 22, 900);
+    bus.emit('screen:flash', { color, ms: 200 });
+    if (all) this.fx.banner('ALL MEMORY CORES FOUND  ·  the gate is waking', '#9be7ff');
+    bus.emit('cores:changed', { count, total });
+    for (const listener of this.coreListeners) listener(count, true);
+    this.time.delayedCall(700, () => {
+      if (!this.finished && !this.dying) this.say(CORE_LINES[Math.min(count, 3) - 1], 0.2);
+    });
+  }
+
+  /** Called by every collectible memory fragment as it spawns. */
+  registerFragment(): void {
+    this.fragmentTotal += 1;
+  }
+
+  /** A memory fragment was touched. */
+  collectFragment(x: number, y: number): void {
+    const count = [...runStats.seen].filter((key) => key.startsWith('fragment:')).length;
+    gameState.addScore(150);
+    audio.sfx('core', { pitch: 1.5, volume: 0.5 });
+    this.fx.sparkle(x, y, 0x9be7ff, 12);
+    this.fx.floatText(
+      x,
+      y - 30,
+      `MEMORY FRAGMENT  ${count} / ${this.fragmentTotal}`,
+      '#9be7ff',
+      15,
+      800,
+    );
+    if (count >= this.fragmentTotal) {
+      storyMemory.mark('all_fragments');
+      bus.emit('toast', {
+        text: 'Every memory fragment in the hall. It is starting to come back.',
+      });
+    }
+  }
+
+  /** The final gate starts to open in front of the hero. */
+  onGateOpening(x: number, y: number): void {
+    storyMemory.mark('gate_open');
+    audio.sfx('gateOpen');
+    this.fx.shake(1100, 0.005);
+    this.fx.banner('THE FINAL GATE OPENS', '#9be7ff');
+    bus.emit('screen:flash', { color: 0x9be7ff, ms: 260 });
+    this.fx.sparkle(x, y, 0x9be7ff, 26);
+    // Hold still for a moment: this is worth watching.
+    this.cutscene = true;
+    this.time.delayedCall(1400, () => {
+      if (!this.endingStarted) this.cutscene = false;
+      input.clearTransient();
+    });
+  }
+
+  /** Cinematic: the hero stops where they stand. */
+  private holdHero(): void {
+    const player = this.player;
+    player.body.setVelocityX(0);
+    if (player.body.blocked.down) {
+      player.setAngle(0);
+      player.play(PLAYER_ANIM.idle, true);
+    }
   }
 
   /* ----------------------------------------------------------- power-ups */
@@ -682,6 +921,7 @@ export class GameScene extends Phaser.Scene {
       bus.emit('toast', {
         text: `Sky coins: ${runStats.skyCoins} / ${runStats.skyTotal}.  The trail spelled:  ${word}`,
       });
+      storyMemory.mark('read_again');
       this.time.delayedCall(1800, () => {
         this.say(`Those coins spelled a word... "${this.skyWord}". Why would it say that?`, 0.95);
       });
@@ -754,10 +994,10 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: mark, alpha: 0, duration: 1300, onComplete: () => mark.destroy() });
   }
 
-  /** Static speaks over the radio (shown by the HUD). */
-  say(text: string, unease = this.unease): void {
+  /** Static speaks over the radio (shown by the HUD). `ai` marks a model-written line. */
+  say(text: string, unease = this.unease, ai = false): void {
     audio.sfx('radio', { volume: 0.6 });
-    bus.emit('radio', { text, unease });
+    bus.emit('radio', { text, unease, ai });
   }
 
   setCheckpoint(x: number, y: number): void {
@@ -772,23 +1012,75 @@ export class GameScene extends Phaser.Scene {
   startChase(kind: ChaseKind, endXPx: number): void {
     if (this.chaser || this.finished || this.dying) return;
     this.chaser = new Chaser(this, kind, endXPx);
-    // Pull the camera back so the player can see what is coming.
-    this.cameras.main.zoomTo(0.88, 700, 'Sine.easeInOut');
+    // Pull the camera back, and let it lead: more road ahead, the hunter
+    // still in the corner of the eye.
+    const cam = this.cameras.main;
+    cam.zoomTo(0.88, 700, 'Sine.easeInOut');
+    cam.setFollowOffset(-70, 0);
   }
 
-  onChaseEnded(chaser: Chaser): void {
+  onChaseEnded(chaser: Chaser, escaped = false): void {
     if (this.chaser !== chaser) return;
+    const kind = chaser.kind;
     this.chaser = null;
-    this.cameras.main.zoomTo(1, 900, 'Sine.easeInOut');
+    const cam = this.cameras.main;
+    cam.setFollowOffset(0, 0);
     if (!this.endingStarted) audio.setMusic(this.mood?.music ?? null, 1500);
+
+    const live = escaped && !this.finished && !this.dying && !this.endingStarted;
+    if (!live) {
+      cam.zoomTo(1, 900, 'Sine.easeInOut');
+      return;
+    }
+    storyMemory.mark(kind === 'wolf' ? 'escaped_wolves' : 'escaped_shadow');
+    this.escapeMoment(kind);
+  }
+
+  /**
+   * The escape: for half a second the world slows, the camera punches in on
+   * the hero, and then lets go.
+   */
+  private escapeMoment(kind: ChaseKind): void {
+    const cam = this.cameras.main;
+    const player = this.player;
+    this.physics.world.timeScale = 2.4; // Arcade: above 1 is slower
+    this.tweens.timeScale = 0.45;
+    this.anims.globalTimeScale = 0.45;
+    cam.zoomTo(1.16, 260, 'Cubic.easeOut');
+    this.fx.flash(kind === 'wolf' ? 0xfff3b0 : 0xd9ccff, 160);
+    audio.sfx('closeCall', { pitch: 0.7 });
+    this.fx.floatText(
+      player.x,
+      player.y - 74,
+      'ESCAPED!',
+      kind === 'wolf' ? '#b7f0c8' : '#d9ccff',
+      34,
+      1100,
+    );
+    this.fx.sparkle(player.x, player.y - 10, 0xffffff, 16);
+    this.time.delayedCall(620, () => {
+      this.restoreTime();
+      cam.zoomTo(1, 1000, 'Sine.easeInOut');
+    });
+  }
+
+  private restoreTime(): void {
+    // Also called while the scene shuts down, when the physics world is already gone.
+    if (this.physics?.world) this.physics.world.timeScale = 1;
+    if (this.tweens) this.tweens.timeScale = 1;
+    if (this.anims) this.anims.globalTimeScale = 1;
   }
 
   closeCall(): void {
     runStats.closeCalls += 1;
     gameState.addScore(100);
     audio.sfx('closeCall');
-    this.fx.floatText(this.player.x, this.player.y - 60, 'CLOSE CALL!', '#fff3b0', 26, 600);
+    const player = this.player;
+    this.fx.floatText(player.x, player.y - 60, 'CLOSE CALL!', '#fff3b0', 26, 600);
     this.fx.flash(0xffffff, 90);
+    // A beat of hit-stop and a ring of sparks where the jaws shut.
+    this.fx.freeze(70);
+    this.fx.sparkle(player.x - player.direction * 20, player.y, 0xfff3b0, 12);
   }
 
   /* ----------------------------------------------------------------- race */
@@ -799,7 +1091,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   onRaceEnded(race: RaceManager): void {
-    if (this.race === race) this.race = null;
+    if (this.race !== race) return;
+    this.race = null;
+    if (runStats.racePlace !== null) {
+      storyMemory.mark(runStats.racePlace === 1 ? 'won_race' : 'lost_race');
+    }
   }
 
   /* --------------------------------------------------------------- ghosts */
@@ -832,6 +1128,7 @@ export class GameScene extends Phaser.Scene {
     if (this.endingStarted || this.finished || this.dying) return;
     this.endingStarted = true;
     this.chaser?.leave(false);
+    storyMemory.mark('saw_echoes');
 
     const hallX = this.player.x;
     const goalX = this.level.goal?.x ?? hallX + 600;
@@ -861,8 +1158,9 @@ export class GameScene extends Phaser.Scene {
             dx: anchor - ghostEndX(run),
             xScale: 0.07,
             loop: true,
-            alpha: 0.5,
+            alpha: 0.62,
             tint: 0xd9ccff,
+            aura: true,
           }),
         );
       });
@@ -889,6 +1187,142 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(4200, () => {
       if (!this.finished) this.say('I remember this place. I remember you. Every time.', 1);
     });
+  }
+
+  /**
+   * Level 5, the last chamber: the truth.
+   *
+   * The hero stops. Every run recorded on this device — the pines, the
+   * canyon, the archive, and the run in progress — walks in as a ghost. The
+   * Observer and Static say the four lines the whole story was heading for,
+   * the chamber fades to the closing card, and the level completes.
+   *
+   * It lasts about fifteen seconds and E / Enter / Space skips straight to
+   * the results. Nothing here is invented: with no stored runs, the only
+   * ghost is the run that just happened.
+   */
+  playFinale(): void {
+    if (this.endingStarted || this.finished || this.dying) return;
+    this.endingStarted = true;
+    this.cutscene = true;
+    this.finaleSkippableAt = this.time.now + 400;
+    input.clearTransient();
+    bus.emit('dialogue:close', {});
+    bus.emit('cinema', { on: true });
+
+    const player = this.player;
+    const cam = this.cameras.main;
+    const floorY = player.body.bottom;
+    const here = player.x;
+    cam.zoomTo(1.1, 1400, 'Sine.easeInOut');
+    bus.emit('screen:glitch', { ms: 220 });
+    audio.sfx('glitch', { volume: 0.6 });
+
+    let ended = false;
+    const end = (): void => {
+      if (ended) return;
+      ended = true;
+      for (const timer of this.finaleTimers) timer.remove();
+      this.finaleTimers = [];
+      this.finaleEnd = undefined;
+      storyMemory.mark('heard_truth');
+      bus.emit('dialogue:close', {});
+      this.cutscene = false;
+      this.completeLevel();
+    };
+    this.finaleEnd = end;
+    const at = (ms: number, run: () => void): void => {
+      this.finaleTimers.push(
+        this.time.delayedCall(ms, () => {
+          if (!ended && !this.finished) run();
+        }),
+      );
+    };
+
+    // --- the ghosts: real recordings only ---------------------------------
+    const stored = ghosts.runs().slice(-6);
+    const current = ghosts.current();
+    const runs = [...stored, ...(current.pts.length >= 48 ? [current] : [])];
+    const span = 560;
+    runs.forEach((run, i) => {
+      const anchor = here - 250 + (span * (i + 0.5)) / runs.length;
+      const count = Math.floor(run.pts.length / 4);
+      const fromMs = Math.max(0, (count - 1) * 100 - 9000);
+      at(300 + i * 320, () => {
+        this.echoes.push(
+          new GhostActor(this, run, {
+            fromMs,
+            dx: anchor - ghostEndX(run),
+            xScale: 0.07,
+            // Runs come from three different levels; keep them on this floor.
+            yClamp: { min: floorY - 210, max: floorY - 12 },
+            loop: true,
+            alpha: 0.6,
+            tint: run.levelId === '1-3' ? 0xbfe9ff : run.levelId === '1-4' ? 0xd9ccff : 0x9be7ff,
+            aura: true,
+          }),
+        );
+      });
+    });
+    const names = [...new Set(runs.map((run) => getLevel(run.levelId)?.name ?? run.levelId))];
+    const caption =
+      runs.length === 0
+        ? 'No run was recorded on this device.'
+        : `${runs.length} recorded run${runs.length === 1 ? '' : 's'}  ·  ${names.join('  ·  ')}\nAll of them yours.`;
+    const label = this.add
+      .text(here + 30, floorY - 250, caption, {
+        fontFamily: GAME.MONO,
+        fontSize: '13px',
+        color: '#bfe9ff',
+        backgroundColor: '#0b0f18cc',
+        padding: { x: 10, y: 6 },
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.effects)
+      .setAlpha(0);
+    this.tweens.add({ targets: label, alpha: 1, duration: 800, delay: 1500 });
+
+    // --- the Observer and Static -----------------------------------------
+    const observer = new Observer(this, here + 120, floorY - this.level.tileSize / 2, {
+      beat: 'l5-truth',
+      intent: 'The final truth.',
+      form: 'truth',
+      lines: [],
+      mode: 'cine',
+      leave: false,
+    });
+    observer.face(here);
+    const observerSays = (text: string): void => {
+      observer.setTalking(true);
+      audio.sfx('npcTalk');
+      bus.emit('dialogue', {
+        name: OBSERVER_NAME,
+        text,
+        ai: false,
+        more: false,
+        tone: 'truth',
+        auto: true,
+      });
+    };
+
+    at(900, () => observer.appear());
+    at(1900, () => observerSays('You were never racing against them.'));
+    at(4700, () => observerSays('You were racing against yourself.'));
+    at(7400, () => {
+      observer.setTalking(false);
+      this.say('I remember now.', 0.2);
+    });
+    at(9700, () => this.say('Every road. Every race. Every time.', 0.2));
+    at(12200, () => {
+      // The chamber lets go: everything fades into the last card.
+      audio.sfx('memory');
+      audio.setMusic(null, 2600);
+      cam.zoomTo(1.2, 3200, 'Sine.easeIn');
+      this.tweens.add({ targets: observer, alpha: 0, duration: 1600 });
+      bus.emit('cinema', { on: true, card: FINAL_CARD });
+    });
+    at(16400, end);
   }
 
   /* ----------------------------------------------------------------- mood */
@@ -963,10 +1397,14 @@ export class GameScene extends Phaser.Scene {
   /** The hero dropped out of the bottom of the level. */
   private fellOut(): void {
     if (this.dying || this.finished) return;
+    // Some gaps are a puzzle, not just a hole: name what was really missed.
+    const col = this.player.x / this.level.tileSize;
+    const cause = this.pitCauses.find((z) => col >= z.x0 && col <= z.x1)?.cause ?? 'pit';
     if (!this.power.useLifebuoy()) {
-      this.killPlayer();
+      this.killPlayer(cause);
       return;
     }
+    this.noteFailure(cause);
 
     // Lifebuoy: no life lost. Back to the last safe ground with a splash.
     const player = this.player;
@@ -998,9 +1436,10 @@ export class GameScene extends Phaser.Scene {
     this.emitPower();
   }
 
-  private killPlayer(): void {
+  private killPlayer(cause?: FailCause): void {
     if (this.dying || this.finished) return;
     this.dying = true;
+    if (cause) this.noteFailure(cause);
 
     runStats.deaths += 1;
     ghosts.finish('death');
@@ -1059,7 +1498,10 @@ export class GameScene extends Phaser.Scene {
       this.medal = medal;
       progress.record(def.id, medal, runStats.timeMs);
     }
-    if (def.echoes) progress.markEndingSeen();
+    // Level 4's hall of echoes and Level 5's final memory both leave a mark
+    // on the title screen.
+    if (def.echoes || def.finale) progress.markEndingSeen();
+    storyMemory.complete(levelNumber(def.id));
 
     bus.emit('level:complete', {
       levelId: def.id,
@@ -1087,6 +1529,7 @@ export class GameScene extends Phaser.Scene {
       score: gameState.score,
       lives: outcome === 'gameover' ? 0 : gameState.lives,
       stats: { ...runStats.snapshot(), medal: outcome === 'complete' ? this.medal : undefined },
+      completedLevels: storyMemory.completedLevels,
     };
 
     this.scene.stop(SCENES.HUD);

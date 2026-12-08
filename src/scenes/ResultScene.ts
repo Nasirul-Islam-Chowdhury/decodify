@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
 import { bus } from '@/core/EventBus';
 import { ART } from '@/core/gameArt';
-import { getLevel, nextLevel } from '@/levels/worlds';
+import { allLevels, getLevel, nextLevel } from '@/levels/worlds';
 import { audio } from '@/systems/Audio';
 import { gameState } from '@/systems/GameState';
 import { formatTime, ordinal, type Medal } from '@/systems/rules';
@@ -41,12 +41,14 @@ export class ResultScene extends Phaser.Scene {
     const level = getLevel(data.levelId);
     const next = nextLevel(data.levelId);
     const best = save.bestFor(data.levelId);
-    const dark = level?.theme === 'canyon';
+    const archive = level?.theme === 'archive';
+    const dark = level?.theme === 'canyon' || archive;
     const detailed = Boolean(level?.medal && data.stats);
-    this.isEnding = complete && Boolean(level?.echoes);
+    // The story ends in Level 5. Level 4's hall of echoes now leads on to it.
+    this.isEnding = complete && Boolean(level?.finale);
 
     audio.stopAllLoops();
-    audio.setMusic(complete ? (dark ? 'eerie' : 'golden') : null, 800);
+    audio.setMusic(complete ? (archive ? 'archive' : dark ? 'eerie' : 'golden') : null, 800);
 
     const bg = dark ? 0x0a0612 : complete ? 0x10251c : 0x26141a;
     this.cameras.main.setBackgroundColor(dark ? 0x05030a : 0x0d1117);
@@ -213,20 +215,36 @@ export class ResultScene extends Phaser.Scene {
     if (!stats || !level?.medal) return;
 
     const coins = `${stats.coins} / ${stats.totalCoins}`;
+    const done = data.completedLevels ?? [];
     // Each level reports the numbers its own mechanics produce.
-    const rows: Array<[string, string]> = dark
+    const rows: Array<[string, string]> = level.finale
       ? [
-          ['Completion time', formatTime(stats.timeMs)],
-          ['Successful parries', `${stats.parries}`],
-          ['Total coins', coins],
-          ['Total deaths', `${stats.deaths}`],
-        ]
-      : [
           ['Completion time', formatTime(stats.timeMs)],
           ['Total coins', coins],
           ['Total flips', `${stats.flips}`],
-          ['Close calls', `${stats.closeCalls}`],
-        ];
+          ['Successful parries', `${stats.parries}`],
+          ['Total deaths', `${stats.deaths}`],
+          ['Memory Cores', `${stats.cores} / ${stats.coresTotal}`],
+          [
+            'Levels completed',
+            done.length > 0
+              ? `${done.length} of ${allLevels().length}   (${done.map((n) => `1-${n}`).join(', ')})`
+              : '-',
+          ],
+        ]
+      : dark
+        ? [
+            ['Completion time', formatTime(stats.timeMs)],
+            ['Successful parries', `${stats.parries}`],
+            ['Total coins', coins],
+            ['Total deaths', `${stats.deaths}`],
+          ]
+        : [
+            ['Completion time', formatTime(stats.timeMs)],
+            ['Total coins', coins],
+            ['Total flips', `${stats.flips}`],
+            ['Close calls', `${stats.closeCalls}`],
+          ];
     if (stats.skyTotal > 0) rows.push(['Sky coins', `${stats.skyCoins} / ${stats.skyTotal}`]);
     if (stats.racePlace !== null) {
       rows.push(['Race vs AI rivals', `${ordinal(stats.racePlace)} of ${stats.raceTotal}`]);
@@ -235,8 +253,10 @@ export class ResultScene extends Phaser.Scene {
 
     const labelX = 470;
     const valueX = 800;
-    let y = 160;
-    const panelH = rows.length * 34 + 26;
+    // Seven rows (the final results) sit a little closer together.
+    const rowH = rows.length > 6 ? 28 : 34;
+    let y = rows.length > 6 ? 146 : 160;
+    const panelH = rows.length * rowH + 26;
     this.add
       .rectangle(labelX - 26, y - 14, valueX - labelX + 56, panelH, dark ? 0x140c24 : 0x0b1220, 0.7)
       .setOrigin(0)
@@ -244,7 +264,7 @@ export class ResultScene extends Phaser.Scene {
       .setDepth(DEPTH.overlay - 1);
 
     rows.forEach(([label, value], i) => {
-      const rowY = y + 12 + i * 34;
+      const rowY = y + 12 + i * rowH;
       const left = this.add
         .text(labelX, rowY, label, {
           fontFamily: GAME.FONT,
@@ -317,9 +337,14 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
-    if (this.isEnding) {
+    const quote = this.isEnding
+      ? 'STATIC:  "See you next time. You always come back."'
+      : complete && level.echoes
+        ? 'STATIC:  "There is a door behind the echoes. It was never there before."'
+        : null;
+    if (quote) {
       this.add
-        .text(GAME.WIDTH / 2, 462, 'STATIC:  "See you next time. You always come back."', {
+        .text(GAME.WIDTH / 2, 462, quote, {
           fontFamily: GAME.FONT,
           fontSize: '15px',
           fontStyle: 'italic',

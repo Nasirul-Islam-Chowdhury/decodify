@@ -326,6 +326,20 @@
       "text": "Jump again in mid-air to FLIP.  Two flips in a row = SPEED BOOST!"
     },
     {
+      "type": "npc.observer",
+      "x": 27,
+      "y": 14,
+      "beat": "l3-trail",
+      "form": "friendly",
+      "intent": "First meeting on a sunny forest trail. Friendly small talk with one quiet hint that the woods are being watched.",
+      "lines": [
+        "Beautiful day, isn't it? But something strange has been happening in these woods.",
+        "Something has been watching these woods.",
+        "Count the snowmen as you go. Then count them again on your way out."
+      ],
+      "event": "met_observer_pines"
+    },
+    {
       "type": "coin",
       "x": 29,
       "y": 12
@@ -650,6 +664,20 @@
       "mode": "watch"
     },
     {
+      "type": "npc.observer",
+      "x": 125,
+      "y": 14,
+      "beat": "l3-clearing",
+      "form": "friendly",
+      "intent": "Second meeting, beside a snowman that turns to watch. He gives another clue: things here are not what they seem.",
+      "lines": [
+        "Don't trust everything you see.",
+        "That snowman was facing the other way when I got here.",
+        "I keep finding footprints ahead of me. They are always my size."
+      ],
+      "event": "observer_clue_clearing"
+    },
+    {
       "type": "checkpoint",
       "x": 127,
       "y": 14
@@ -752,6 +780,20 @@
       "type": "hazard.log",
       "x": 159,
       "y": 14
+    },
+    {
+      "type": "npc.observer",
+      "x": 156,
+      "y": 14,
+      "beat": "l3-race",
+      "form": "friendly",
+      "intent": "He watches the race from the side of the track.",
+      "lines": [
+        "Fast. You have always been fast."
+      ],
+      "mode": "bark",
+      "leave": true,
+      "event": "observer_watched_race"
     },
     {
       "type": "coin",
@@ -875,6 +917,20 @@
       "y": 14,
       "text": "Do you smell smoke? ...It's fine. It's probably fine.",
       "unease": 0.45
+    },
+    {
+      "type": "npc.observer",
+      "x": 204,
+      "y": 14,
+      "beat": "l3-embers",
+      "form": "friendly",
+      "intent": "Third meeting, at the edge of a burning wood. He hints that this forest is connected to another place: a canyon.",
+      "lines": [
+        "These woods are not the only place it watches.",
+        "Past the smoke there is a canyon. The trees there remember the same things.",
+        "If the lamps flicker when you walk by, you have been there before."
+      ],
+      "event": "observer_named_canyon"
     },
     {
       "type": "trigger.hint",
@@ -1084,6 +1140,20 @@
       "y": 14,
       "text": "Wolves. A LOT of wolves. Run. Please run!",
       "unease": 0.7
+    },
+    {
+      "type": "npc.observer",
+      "x": 270,
+      "y": 14,
+      "beat": "l3-hunt",
+      "form": "friendly",
+      "intent": "He appears for a moment as the wolves arrive.",
+      "lines": [
+        "Run. Do not look back at them."
+      ],
+      "mode": "bark",
+      "leave": true,
+      "event": "observer_warned_hunt"
     },
     {
       "type": "trigger.chase",
