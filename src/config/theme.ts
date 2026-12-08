@@ -29,6 +29,23 @@ export const THEMES: Record<ThemeName, Theme> = {
     cloud: 0xf0b8a8,
     accent: 0xe38f5c,
   },
+  // Level 3: bright snowy forest. The mood stops in the level JSON repaint
+  // the sky as you travel, so these are only the starting colours.
+  pines: {
+    sky: 0x8fd3f4,
+    hillFar: 0xdcecf7,
+    hillNear: 0xb9d6e8,
+    cloud: 0xffffff,
+    accent: 0x2f6f5a,
+  },
+  // Level 4: a dead canyon under a dark purple sky.
+  canyon: {
+    sky: 0x2a1f44,
+    hillFar: 0x2c2440,
+    hillNear: 0x1f1a30,
+    cloud: 0x4a3f66,
+    accent: 0x8a6cff,
+  },
 };
 
 export function resolveTheme(name?: string): Theme {

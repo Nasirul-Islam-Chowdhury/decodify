@@ -33,11 +33,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   readonly spec: PlayerSpec;
   dead = false;
 
-  private coyote = 0;
-  private buffer = 0;
-  private jumpCutDone = true;
-  private invulnUntil = 0;
-  private facing = 1;
+  protected coyote = 0;
+  protected buffer = 0;
+  protected jumpCutDone = true;
+  protected invulnUntil = 0;
+  protected facing = 1;
+  protected wasOnGround = true;
+  protected lastVy = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, spec: PlayerSpec) {
     super(scene, x, y, spec.texture, spec.anims.idle[0] ?? 0);
@@ -68,8 +70,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const dt = Math.min(delta, 40) / 1000;
     const onGround = this.body.blocked.down;
 
+    if (onGround && !this.wasOnGround) this.onLand(this.lastVy);
+    this.wasOnGround = onGround;
+    this.lastVy = this.body.velocity.y;
+
+    // A subclass can take over movement completely (for example while flying).
+    if (this.customMove(time, delta)) return;
+
     // Terminal velocity is enforced here so the tuning panel can change it.
-    this.body.setMaxVelocity(TUNING.maxRun * 2.2, TUNING.maxFall);
+    this.body.setMaxVelocity(TUNING.maxRun * 3, TUNING.maxFall);
 
     // --- coyote time + jump buffer -------------------------------------
     this.coyote = onGround ? TUNING.coyoteMs : Math.max(0, this.coyote - delta);
@@ -77,10 +86,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     else this.buffer = Math.max(0, this.buffer - delta);
 
     // --- horizontal movement -------------------------------------------
-    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const target = dir * TUNING.maxRun;
+    const dir = this.moveDir();
+    const target = dir * TUNING.maxRun * this.speedMul();
     const accel = onGround ? (dir !== 0 ? TUNING.runAccel : TUNING.runDecel) : TUNING.airAccel;
-    this.body.setVelocityX(approach(this.body.velocity.x, target, accel * dt));
+    this.body.setVelocityX(
+      approach(this.body.velocity.x, target, accel * this.accelMul(onGround) * dt),
+    );
 
     if (dir !== 0) {
       this.facing = dir;
@@ -91,11 +102,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // A grounded jump wins. If there is no coyote time left, the subclass gets
     // a chance to spend the press on an air jump instead.
     if (this.buffer > 0) {
-      if (this.coyote > 0) {
-        this.body.setVelocityY(-TUNING.jumpVelocity);
+      if (this.coyote > 0 && this.canJump()) {
+        this.body.setVelocityY(-TUNING.jumpVelocity * this.jumpMul());
         this.buffer = 0;
         this.coyote = 0;
         this.jumpCutDone = false;
+        this.onJump();
       } else if (this.tryAirJump()) {
         this.buffer = 0;
         this.jumpCutDone = false;
@@ -109,6 +121,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     // --- animation -------------------------------------------------------
+    if (this.customAnimate(onGround)) return;
     const vx = Math.abs(this.body.velocity.x);
     if (!onGround) {
       this.play(this.body.velocity.y < 0 ? PLAYER_ANIM.jump : PLAYER_ANIM.fall, true);
@@ -121,6 +134,44 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // --- invulnerability blink -------------------------------------------
     this.setAlpha(this.isInvulnerable(time) ? 0.45 + 0.25 * Math.sin(time / 55) : 1);
   }
+
+  /* ---- extension hooks: the defaults keep the starter's behaviour ---- */
+
+  /** -1, 0 or 1. */
+  protected moveDir(): number {
+    return (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  }
+
+  protected speedMul(): number {
+    return 1;
+  }
+
+  protected jumpMul(): number {
+    return 1;
+  }
+
+  protected accelMul(_onGround: boolean): number {
+    return 1;
+  }
+
+  protected canJump(): boolean {
+    return true;
+  }
+
+  /** Return true to skip the default movement and animation this frame. */
+  protected customMove(_time: number, _delta: number): boolean {
+    return false;
+  }
+
+  /** Return true when the subclass already picked the animation/alpha. */
+  protected customAnimate(_onGround: boolean): boolean {
+    return false;
+  }
+
+  protected onJump(): void {}
+
+  /** `impactVy` is the fall speed just before touching down. */
+  protected onLand(_impactVy: number): void {}
 
   /** A stomp bounce. Refills the jump so chaining feels good. */
   bounce(strength = TUNING.stompBounce): void {

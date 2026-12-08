@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
 import { createEntity } from '@/core/Registry';
+import { ART } from '@/core/gameArt';
 import { TEX } from '@/core/textures';
 import { levelHeight, levelWidth, kindForChar } from '@/data/legend';
 import { Spring } from '@/entities/Spring';
@@ -70,6 +71,25 @@ export class LevelManager {
     return this.solidGrid.has(`${col},${row}`);
   }
 
+  /**
+   * Y (pixels) of the main ground surface under `px`, or null over a pit.
+   * Scans up from the bottom row, so ledges and ceilings are ignored.
+   */
+  surfaceY(px: number): number | null {
+    const col = Math.floor(px / this.tileSize);
+    let row = this.heightTiles - 1;
+    if (!this.solidGrid.has(`${col},${row}`)) return null;
+    while (row > 0 && this.solidGrid.has(`${col},${row - 1}`)) row -= 1;
+    return row * this.tileSize;
+  }
+
+  /** Top / fill tile textures for the level's theme. */
+  private tileTextures(): { top: string; fill: string } {
+    if (this.def.theme === 'pines') return { top: ART.tileSnowTop, fill: ART.tileSnowDirt };
+    if (this.def.theme === 'canyon') return { top: ART.tileRockTop, fill: ART.tileRockDirt };
+    return { top: TEX.tileGrass, fill: TEX.tileDirt };
+  }
+
   private kindAt(x: number, y: number): TileKind | null {
     const row = this.def.map[y];
     if (!row) return null;
@@ -78,6 +98,7 @@ export class LevelManager {
   }
 
   private buildTiles(): void {
+    const tiles = this.tileTextures();
     for (let y = 0; y < this.heightTiles; y++) {
       for (let x = 0; x < this.widthTiles; x++) {
         const kind = this.kindAt(x, y);
@@ -90,9 +111,7 @@ export class LevelManager {
           case 'solid': {
             this.solidGrid.add(`${x},${y}`);
             const exposedTop = this.kindAt(x, y - 1) !== 'solid';
-            this.scene.add
-              .image(px, py, exposedTop ? TEX.tileGrass : TEX.tileDirt)
-              .setDepth(DEPTH.tiles);
+            this.scene.add.image(px, py, exposedTop ? tiles.top : tiles.fill).setDepth(DEPTH.tiles);
             break;
           }
           case 'oneway':

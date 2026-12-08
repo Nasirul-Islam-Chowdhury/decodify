@@ -47,9 +47,38 @@ export interface LevelDef {
   objects?: SpawnSpec[];
   /** Short line shown when the level starts. */
   hint?: string;
+  /** Mood stops along the level; the world blends between them as you travel. */
+  mood?: MoodStop[];
+  /** Completion-time targets for the medal. */
+  medal?: { goldMs: number; silverMs: number };
+  /**
+   * The story's final level: replays the player's recorded runs as ghosts and
+   * marks the ending as seen when completed.
+   */
+  echoes?: boolean;
+  /** Base snowfall on screen, 0..1. */
+  snow?: number;
 }
 
-export type ThemeName = 'meadow' | 'cave' | 'dusk';
+export type ThemeName = 'meadow' | 'cave' | 'dusk' | 'pines' | 'canyon';
+
+/**
+ * One point on a level's emotional curve. `x` is in tiles. Colours are plain
+ * numbers (0xRRGGBB written as decimal in JSON). See docs/LEVEL_FORMAT.md.
+ */
+export interface MoodStop {
+  x: number;
+  /** Camera background colour. */
+  sky: number;
+  /** Full-screen tint laid over the world. */
+  tint: number;
+  tintAlpha: number;
+  /** 0 = cheerful, 1 = deeply wrong. Drives snowmen, glitches, colour drain. */
+  unease: number;
+  music: 'happy' | 'golden' | 'sunset' | 'tense' | 'eerie';
+  /** Zone title shown once when the player enters it. */
+  label?: string;
+}
 
 /** Theme colours + which tile textures to draw. */
 export interface Theme {
@@ -77,6 +106,28 @@ export interface GameEvents {
   'game:over': { levelId: string; coins: number; score: number };
   toast: { text: string };
   'tuning:changed': { key: string; value: number };
+  /** Static talking over the radio. `unease` 0..1 colours the line. */
+  radio: { text: string; unease: number };
+  'power:changed': {
+    ride: 'cycle' | 'skate' | 'plane' | null;
+    rideFraction: number;
+    lifebuoy: boolean;
+    shieldHits: number;
+    boosting: boolean;
+  };
+  'race:update': {
+    active: boolean;
+    place: number;
+    total: number;
+    /** 0..1 along the course for every racer; index 0 is the player. */
+    progress: number[];
+  };
+  /** Chase pressure, 0..1. `kind` picks the red or the black vignette. */
+  danger: { level: number; kind: 'wolf' | 'shadow' | null };
+  'screen:mood': { tint: number; alpha: number; snow: number; ember: number; unease: number };
+  'screen:flash': { color: number; ms: number };
+  'screen:glitch': { ms: number };
+  'screen:banner': { text: string; color: string };
 }
 
 /** Result handed to the ResultScene. */
@@ -86,4 +137,6 @@ export interface RunResult {
   coins: number;
   score: number;
   lives: number;
+  /** Detailed statistics for the Frozen Signal levels. */
+  stats?: import('@/systems/RunStats').RunStatsSnapshot;
 }

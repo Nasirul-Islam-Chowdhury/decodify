@@ -11,11 +11,19 @@ const RIGHT_KEYS = ['ArrowRight', 'KeyD'];
 const DOWN_KEYS = ['ArrowDown', 'KeyS'];
 const JUMP_KEYS = ['Space', 'KeyZ', 'KeyW', 'ArrowUp'];
 
-const CAPTURED = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...DOWN_KEYS, ...JUMP_KEYS]);
+const UP_KEYS = ['ArrowUp', 'KeyW'];
+/** Hold to raise the shield, tap just before impact to parry. */
+const SHIELD_KEYS = ['KeyK', 'KeyX', 'ShiftLeft', 'ShiftRight'];
+/** Loop-the-loop while flying (the "jump button" that is not a steering key). */
+const LOOP_KEYS = ['Space', 'KeyZ'];
+
+const CAPTURED = new Set([...LEFT_KEYS, ...RIGHT_KEYS, ...DOWN_KEYS, ...JUMP_KEYS, ...SHIELD_KEYS]);
 
 class InputManager {
   private held = new Set<string>();
   private jumpQueued = false;
+  private loopQueued = false;
+  private shieldQueued = false;
   private touch = { left: false, right: false, jump: false };
 
   constructor() {
@@ -31,6 +39,8 @@ class InputManager {
       if (event.repeat) return;
       this.held.add(event.code);
       if (JUMP_KEYS.includes(event.code)) this.jumpQueued = true;
+      if (LOOP_KEYS.includes(event.code)) this.loopQueued = true;
+      if (SHIELD_KEYS.includes(event.code)) this.shieldQueued = true;
     }
   };
 
@@ -58,6 +68,30 @@ class InputManager {
     return DOWN_KEYS.some((k) => this.held.has(k));
   }
 
+  /** Up intent: steers the aeroplane. */
+  get up(): boolean {
+    return UP_KEYS.some((k) => this.held.has(k));
+  }
+
+  /** True while a shield key is held (block). */
+  get shieldHeld(): boolean {
+    return SHIELD_KEYS.some((k) => this.held.has(k));
+  }
+
+  /** True exactly once per shield-key press (parry timing). */
+  consumeShieldPress(): boolean {
+    if (!this.shieldQueued) return false;
+    this.shieldQueued = false;
+    return true;
+  }
+
+  /** True exactly once per Space/Z press (aeroplane loop-the-loop). */
+  consumeLoop(): boolean {
+    if (!this.loopQueued) return false;
+    this.loopQueued = false;
+    return true;
+  }
+
   /** True while a jump button is held — used for variable jump height. */
   get jumpHeld(): boolean {
     return this.touch.jump || JUMP_KEYS.some((k) => this.held.has(k));
@@ -82,6 +116,8 @@ class InputManager {
   /** Drop transient state between levels so a held key does not leak. */
   clearTransient(): void {
     this.jumpQueued = false;
+    this.loopQueued = false;
+    this.shieldQueued = false;
   }
 
   destroy(): void {

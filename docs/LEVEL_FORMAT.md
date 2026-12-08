@@ -254,3 +254,41 @@ you also add them to a world's `levels` array.
 CLI runs; it catches ragged rows, unknown legend characters, spawns inside
 walls, and a missing goal. The AI walkthrough in [AI.md](AI.md) uses this as the
 type guard for a generated level.
+
+---
+
+## Frozen Signal additions
+
+Levels 1-3 and 1-4 use a few extra optional fields and object types. Starter
+levels do not need any of them. Both levels are written by
+`scripts/gen-levels.mjs`; edit that file and run `node scripts/gen-levels.mjs`
+rather than editing the JSON by hand.
+
+### Extra top-level fields
+
+| Field    | Type                       | Notes                                                                 |
+| -------- | -------------------------- | --------------------------------------------------------------------- |
+| `theme`  | also `"pines"`, `"canyon"` | Snow forest and dark canyon tile sets.                                |
+| `mood`   | stop[]                     | `{ x, sky, tint, tintAlpha, unease, music, label }`, blended along x. |
+| `medal`  | `{ goldMs, silverMs }`     | Turns on the timer, medals and the detailed result screen.            |
+| `snow`   | number 0..1                | Snowfall strength.                                                    |
+| `echoes` | boolean                    | Record and replay the player's own runs (ending level).               |
+
+### Extra object types
+
+| Type                                                                        | Extra fields              | Behaviour                                                                |
+| --------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------ |
+| `box`                                                                       | `reward`, `pool`, `flyTo` | Mystery box. `reward: "random"` picks from `pool`.                       |
+| `checkpoint`                                                                | none                      | Saves the respawn point, gives back one life.                            |
+| `enemy.boar`, `enemy.wolf`                                                  | none                      | Patrol; warn, then charge / pounce.                                      |
+| `enemy.archer`, `enemy.sentinel`                                            | `facing`                  | Shoot at a player in front of them, after a warning.                     |
+| `hazard.fire`, `hazard.log`, `hazard.branch`, `hazard.icicle`, `hazard.jet` | `phase` (jet)             | Fire, breakable log, slide-under branch, falling icicle, timed fire jet. |
+| `critter.bunny`, `critter.bird`, `critter.crows`                            | `count` (crows)           | Harmless animals that react to the player.                               |
+| `deco.snowman`, `deco.pine`, `deco.deadTree`, `deco.lamp`                   | `mode` (snowman)          | Scenery. Snowman modes: `still`, `watch`, `late`, `away`.                |
+| `secret.curtain`                                                            | `height`                  | Snow curtain that hides a secret room.                                   |
+| `coins.text`                                                                | `text`, `spacing`         | Coins laid out as letters in the sky.                                    |
+| `race.finish`                                                               | none                      | Finish flag for a race.                                                  |
+| `trigger.say`, `trigger.hint`                                               | `text`, `unease`          | A line from STATIC, or a toast.                                          |
+| `trigger.chase`                                                             | `kind`, `endX`            | Starts the wolf or shadow chase until tile `endX`.                       |
+| `trigger.race`                                                              | `finishX`, `rivals`       | Starts a race against AI rivals.                                         |
+| `trigger.ending`                                                            | none                      | Starts the ghost-hall ending.                                            |

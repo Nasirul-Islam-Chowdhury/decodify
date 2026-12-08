@@ -13,9 +13,15 @@ export class Coin extends Phaser.Physics.Arcade.Image {
   declare body: Phaser.Physics.Arcade.Body;
 
   collected = false;
+  /** Stable id, so a coin banked before a respawn does not come back. */
+  readonly key: string;
+  /** Sky coins are counted separately (the aeroplane trail). */
+  readonly sky: boolean;
 
-  constructor(scene: GameScene, x: number, y: number) {
+  constructor(scene: GameScene, x: number, y: number, options: { sky?: boolean } = {}) {
     super(scene, x, y, TEX.coin);
+    this.key = `${Math.round(x)},${Math.round(y)}`;
+    this.sky = options.sky === true;
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
@@ -26,6 +32,14 @@ export class Coin extends Phaser.Physics.Arcade.Image {
     this.body.setOffset(3, 3);
 
     scene.groups.coins.add(this);
+
+    // Already banked on an earlier life in this attempt: do not respawn it.
+    if (scene.trackCoin(this)) {
+      this.collected = true;
+      this.body.enable = false;
+      this.setVisible(false);
+      return;
+    }
 
     // A tiny per-coin offset keeps a row of coins from bobbing in lockstep.
     scene.tweens.add({

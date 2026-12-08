@@ -47,6 +47,14 @@ class GameState {
     return this.lives > 0;
   }
 
+  /** Checkpoints give one life back, up to the starting three. */
+  gainLife(max = 3): boolean {
+    if (this.lives >= max) return false;
+    this.lives += 1;
+    bus.emit('lives:changed', { lives: this.lives });
+    return true;
+  }
+
   reset(): void {
     this.lives = 3;
     this.coins = 0;

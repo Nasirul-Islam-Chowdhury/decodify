@@ -6,8 +6,38 @@ import type { Theme } from '@/types';
  * Cheap parallax backdrop: three layers of shapes at different scroll factors.
  * No textures, no assets. Swap in tile sprites if you want a richer look.
  */
-export function createBackground(scene: Phaser.Scene, theme: Theme, widthPx: number): void {
+export function createBackground(
+  scene: Phaser.Scene,
+  theme: Theme,
+  widthPx: number,
+  options: { stars?: boolean } = {},
+): void {
   scene.cameras.main.setBackgroundColor(theme.sky);
+
+  if (options.stars) {
+    // Two star layers at different depths: they drift apart when you fly.
+    let s = 17;
+    const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (const [factor, count, alpha] of [
+      [0.02, 90, 0.55],
+      [0.06, 60, 0.9],
+    ] as const) {
+      const stars = scene.add
+        .graphics()
+        .setScrollFactor(factor)
+        .setDepth(DEPTH.hills - 2);
+      const span = widthPx * factor + GAME.WIDTH;
+      for (let i = 0; i < count; i++) {
+        stars.fillStyle(0xffffff, alpha * (0.4 + rnd() * 0.6));
+        stars.fillRect(
+          rnd() * span,
+          rnd() * (GAME.HEIGHT * 0.7),
+          rnd() < 0.2 ? 2 : 1,
+          rnd() < 0.2 ? 2 : 1,
+        );
+      }
+    }
+  }
 
   // Sun / moon, pinned to the camera.
   const sun = scene.add

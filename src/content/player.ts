@@ -1,4 +1,4 @@
-import { Player } from '@/entities/Player';
+import { Racer } from '@/entities/Racer';
 import type { GameScene } from '@/scenes/GameScene';
 
 /**
@@ -46,7 +46,7 @@ export const PLAYER_SPEC: PlayerSpec = {
 };
 
 /** Swap this for your own subclass to change how the hero moves. */
-export function createPlayer(scene: GameScene, x: number, y: number): Player {
-  // TODO(workshop): return your own Player subclass here (challenge 8).
-  return new Player(scene, x, y, PLAYER_SPEC);
+export function createPlayer(scene: GameScene, x: number, y: number): Racer {
+  // Decodify's hero: flips, slides, shield and rides. See src/entities/Racer.ts.
+  return new Racer(scene, x, y, PLAYER_SPEC);
 }
